@@ -1230,18 +1230,33 @@ function locateOnHomeMap() {
 
 // Names the town you are in from the map's own place labels, so your position never leaves
 // the browser. Only that town's public map point is sent to look up its state ("MA").
+// The Nearby rounds subtitle names your area once the map knows it, else "near you".
+let homeArea = null;
+function renderRoundsIntro() {
+  get("rounds-intro").textContent = homeArea ? t("Find an open spot around {place}.", { place: homeArea })
+    : t("Find an open spot near you.");
+}
+
 async function showHomeTown([lng, lat]) {
   const here = new maplibregl.LngLat(lng, lat);
   let nearest = null;
+  // The area's main city, for "Find an open spot around Boston": the most important city
+  // (lowest map rank) within 60 km, the closer one on a tie.
+  let main = null;
   for (const feature of homeMap.map.querySourceFeatures("openmaptiles", { sourceLayer: "place" })) {
-    const { class: kind, name, name_en: english } = feature.properties;
+    const { class: kind, name, name_en: english, rank = 99 } = feature.properties;
     if (!["city", "town", "village"].includes(kind) || feature.geometry.type !== "Point") continue;
     const point = new maplibregl.LngLat(...feature.geometry.coordinates);
     const distance = here.distanceTo(point);
     if (distance < 25_000 && (!nearest || distance < nearest.distance)) {
       nearest = { name: english || name, point, distance };
     }
+    if (kind === "city" && distance < 60_000 && (!main || rank < main.rank || (rank === main.rank && distance < main.distance))) {
+      main = { name: english || name, rank, distance };
+    }
   }
+  homeArea = main?.name ?? nearest?.name ?? null;
+  renderRoundsIntro();
   if (!nearest?.name) return;
   const label = get("home-location");
   label.textContent = nearest.name.toUpperCase();
@@ -2036,6 +2051,7 @@ languageSelect.addEventListener("change", () => {
   setAuthMode(authRegistering);
   passwordHint();
   setHomeStatus();
+  renderRoundsIntro();
   const pill = get("map-search");
   if (!pill.hidden) setMapPill(pill.dataset.state);
   renderPage();

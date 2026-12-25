@@ -189,7 +189,8 @@ const ZH = {
 
   // Nearby rounds
   "Nearby rounds": "附近的球局",
-  "Find an open spot around Greater Boston.": "在大波士顿地区找个空位。",
+  "Find an open spot near you.": "在你附近找个空位。",
+  "Find an open spot around {place}.": "在 {place} 一带找个空位。",
   "Refresh": "刷新",
   "Holes": "洞数",
   "Any holes": "不限洞数",
