@@ -61,7 +61,8 @@ Done:
   up its state once through Overpass and stores it. The Nearby rounds subtitle names
   the area's main city the same way ("Find an open spot around Boston" from
   Cambridge, "around San Francisco" from San Mateo): the most important city on
-  the map within 60 km; "near you" until the map knows your location. Courses with rounds posted get a dark pin with a count. Every pin shows down to zoom 8.5 (about the
+  the map within 60 km; "near you" until the map knows your location. A locate button above the zoom
+  buttons brings the map back to you. Courses with rounds posted get a dark pin with a count. Every pin shows down to zoom 8.5 (about the
   whole San Francisco Bay Area or Greater Boston); below that only the dark pins
   stay, and below zoom 7 all pins hide so the map doesn't fill up. Tapping a
   course opens a window listing its upcoming rounds (tap one for details), or

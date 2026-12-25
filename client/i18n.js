@@ -178,6 +178,7 @@ const ZH = {
   "The map could not load. All rounds are listed below.": "地图无法加载。所有球局都列在下方。",
   "You are here": "你在这里",
   "Your location": "你的位置",
+  "Center on my location": "回到我的位置",
   "no rounds posted": "还没有球局",
   "Rounds at this course": "这个球场的球局",
   "No one has posted a round here yet.": "还没有人在这里发布球局。",

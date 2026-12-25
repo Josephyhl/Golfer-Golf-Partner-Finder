@@ -274,6 +274,11 @@ button.message-about:hover{text-decoration:underline}
 .home-map-card .text-button{padding-inline:0;font-size:.85rem}
 .home-map .maplibregl-ctrl-group{border-radius:10px;box-shadow:0 1px 6px #0002;overflow:hidden}
 .home-map .maplibregl-ctrl-attrib{font-size:10px}
+.home-map .locate-button{display:grid;place-items:center;color:var(--deep)}
+.home-map .locate-button:hover{color:#0a84ff}
+.home-map .locate-button.busy svg{animation:locate-pulse 1s ease-in-out infinite}
+@keyframes locate-pulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.home-map .locate-button.busy svg{animation:none;opacity:.5}}
 .course-pin .pin-dot{position:relative}
 .course-pin.has-rounds{width:32px;height:32px}
 .course-pin.has-rounds .pin-dot{width:30px;height:30px;background:var(--deep);font-size:13px}

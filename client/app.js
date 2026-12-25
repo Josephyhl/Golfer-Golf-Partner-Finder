@@ -1204,11 +1204,19 @@ get("map-search").addEventListener("click", () => {
   else if (pillState === "retry") void loadHomeCourses(true);
 });
 
-function locateOnHomeMap() {
+// center: true (the "center on me" button) moves the map to you every time, with a fresh fix.
+function locateOnHomeMap({ center = false } = {}) {
   if (!navigator.geolocation) return;
+  const button = homeMap.locateButton;
+  if (center) button?.classList.add("busy");
   navigator.geolocation.getCurrentPosition(({ coords }) => {
+    button?.classList.remove("busy");
     const here = [coords.longitude, coords.latitude];
     setMyLocation(...here);
+    if (homeMap.noLocation) {
+      homeMap.noLocation = false;
+      setHomeStatus();
+    }
     if (!homeMap.you) {
       const dot = document.createElement("div");
       dot.className = "you-dot";
@@ -1216,16 +1224,38 @@ function locateOnHomeMap() {
       dot.setAttribute("role", "img");
       dot.setAttribute("aria-label", t("Your location"));
       homeMap.you = new maplibregl.Marker({ element: dot }).setLngLat(here).addTo(homeMap.map);
-      homeMap.map.jumpTo({ center: here, zoom: 11 });
+      homeMap.map.jumpTo({ center: here, zoom: Math.max(homeMap.map.getZoom(), 11) });
       homeMap.map.once("idle", () => void showHomeTown(here));
     } else {
       homeMap.you.setLngLat(here);
+      if (center) homeMap.map.easeTo({ center: here, zoom: Math.max(homeMap.map.getZoom(), 11) });
     }
   }, () => {
+    button?.classList.remove("busy");
     homeMap.noLocation = true;
     myLocation.denied = true;
     setHomeStatus();
-  }, { timeout: 8000, maximumAge: 10 * 60 * 1000 });
+  }, center ? { timeout: 10000, maximumAge: 30 * 1000 } : { timeout: 8000, maximumAge: 10 * 60 * 1000 });
+}
+
+// A map button, above the zoom buttons, that brings the map back to where you are.
+function addLocateControl(map) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "locate-button";
+  button.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22"/></svg>';
+  const label = () => {
+    button.title = t("Center on my location");
+    button.setAttribute("aria-label", t("Center on my location"));
+  };
+  label();
+  button.addEventListener("click", () => locateOnHomeMap({ center: true }));
+  const group = document.createElement("div");
+  group.className = "maplibregl-ctrl maplibregl-ctrl-group";
+  group.append(button);
+  map.addControl({ onAdd: () => group, onRemove: () => group.remove() }, "bottom-right");
+  homeMap.locateButton = button;
+  homeMap.labelLocateButton = label;
 }
 
 // Names the town you are in from the map's own place labels, so your position never leaves
@@ -1276,6 +1306,7 @@ async function createHomeMap() {
   updatePinZoom();
   renderHomePins();
   void loadHomeCourses();
+  if (navigator.geolocation) addLocateControl(homeMap.map);
   locateOnHomeMap();
 }
 
@@ -2054,6 +2085,7 @@ languageSelect.addEventListener("change", () => {
   renderRoundsIntro();
   const pill = get("map-search");
   if (!pill.hidden) setMapPill(pill.dataset.state);
+  homeMap.labelLocateButton?.();
   renderPage();
   render();
   if (!get("settings").hidden) void renderLocationSetting();
