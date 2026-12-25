@@ -279,6 +279,7 @@ function render() {
   renderPosts();
   renderMyRounds();
   renderProfile();
+  renderHomePins();
   // The Messages page depends on who is signed in, so refresh it when that data changes.
   if (!get("messages").hidden) void showMessages();
 }
@@ -301,6 +302,7 @@ function renderPage() {
   }
   document.title = current.title;
   if (current.id === "messages") void showMessages();
+  if (current.id === "home") void showHomeMap();
 
   if (pageChanged) {
     if (location.hash === "#rounds") {
@@ -577,9 +579,9 @@ function loadMapStyle() {
 }
 
 // Creates a minimal map in a container and waits for it to finish loading.
-async function newMap(container, center, zoom) {
+async function newMap(container, center, zoom, options = {}) {
   const map = new maplibregl.Map({
-    container, style: structuredClone(await loadMapStyle()), center, zoom,
+    container, style: structuredClone(await loadMapStyle()), center, zoom, ...options,
     attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false, touchPitch: false,
   });
   map.touchZoomRotate.disableRotation();
@@ -634,6 +636,206 @@ async function openCourseMap() {
     });
   }, { timeout: 8000, maximumAge: 10 * 60 * 1000 });
 }
+
+// ---- Home map: you, nearby courses, and the rounds posted at each ----
+const homeMap = {
+  map: null, ready: null, you: null, noLocation: false, status: "Loading the map…",
+  loadedAt: null, courses: new Map(), pins: new Map(),
+};
+const courseKey = (name) => name.trim().toLowerCase();
+
+function setHomeStatus(message = homeMap.status) {
+  homeMap.status = message;
+  get("home-map-status").textContent = message +
+    (homeMap.noLocation ? " Allow location access to see yourself on the map." : "");
+}
+
+// Places to pin: every nearby course, plus positions of rounds at courses the map doesn't know.
+function homePlaces() {
+  const places = new Map([...homeMap.courses].map(([key, course]) => [key, { ...course, rounds: [] }]));
+  const all = [...places.values()];
+  for (const post of state.posts) {
+    if (post.lat === null || post.lat === undefined) continue;
+    const here = new maplibregl.LngLat(post.lng, post.lat);
+    const place = places.get(courseKey(post.course)) ??
+      all.find((course) => here.distanceTo(new maplibregl.LngLat(course.lng, course.lat)) < 300);
+    if (place) {
+      place.rounds.push(post);
+    } else {
+      const added = { name: post.course, lat: post.lat, lng: post.lng, rounds: [post] };
+      places.set(courseKey(post.course), added);
+      all.push(added);
+    }
+  }
+  return places;
+}
+
+function homePin(place) {
+  const pin = document.createElement("button");
+  pin.type = "button";
+  pin.className = "course-pin";
+  const dot = document.createElement("span");
+  dot.className = "pin-dot";
+  dot.textContent = "⛳";
+  const label = document.createElement("span");
+  label.className = "pin-label";
+  pin.append(dot, label);
+  pin.addEventListener("click", (event) => {
+    event.stopPropagation();
+    openCoursePlace(pin.place);
+  });
+  return pin;
+}
+
+function renderHomePins() {
+  if (!homeMap.map) return;
+  const places = homePlaces();
+  for (const [key, marker] of homeMap.pins) {
+    if (!places.has(key)) {
+      marker.remove();
+      homeMap.pins.delete(key);
+    }
+  }
+  for (const [key, place] of places) {
+    let marker = homeMap.pins.get(key);
+    if (!marker) {
+      marker = new maplibregl.Marker({ element: homePin(place), anchor: "center" })
+        .setLngLat([place.lng, place.lat]).addTo(homeMap.map);
+      homeMap.pins.set(key, marker);
+    }
+    const pin = marker.getElement();
+    const count = place.rounds.length;
+    pin.place = place;
+    pin.classList.toggle("has-rounds", count > 0);
+    pin.querySelector(".pin-label").textContent = place.name;
+    pin.setAttribute("aria-label", place.name + ", " + (count ? roundLabel(count) : "no rounds posted"));
+    let badge = pin.querySelector(".pin-count");
+    if (count && !badge) {
+      badge = document.createElement("span");
+      badge.className = "pin-count";
+      pin.querySelector(".pin-dot").append(badge);
+    }
+    if (badge) {
+      badge.textContent = count;
+      badge.hidden = !count;
+    }
+  }
+}
+
+async function loadHomeCourses() {
+  const center = homeMap.map.getCenter();
+  if (homeMap.loadedAt && homeMap.loadedAt.distanceTo(center) < 8000) return;
+  homeMap.loadedAt = center;
+  try {
+    const { courses } = await request(API.courses + "?lat=" + center.lat.toFixed(4) + "&lng=" + center.lng.toFixed(4));
+    for (const course of courses) homeMap.courses.set(courseKey(course.name), course);
+    renderHomePins();
+    setHomeStatus(homeMap.pins.size ? "Tap a course to see its rounds. Dark pins have rounds posted."
+      : "No golf courses found here yet. Drag the map to look around.");
+  } catch {
+    homeMap.loadedAt = null;
+    renderHomePins();
+    setHomeStatus("Could not load nearby courses. Rounds with a known course are still shown.");
+  }
+}
+
+function locateOnHomeMap() {
+  if (!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(({ coords }) => {
+    const here = [coords.longitude, coords.latitude];
+    if (!homeMap.you) {
+      const dot = document.createElement("div");
+      dot.className = "you-dot";
+      dot.title = "You are here";
+      dot.setAttribute("role", "img");
+      dot.setAttribute("aria-label", "Your location");
+      homeMap.you = new maplibregl.Marker({ element: dot }).setLngLat(here).addTo(homeMap.map);
+      homeMap.map.jumpTo({ center: here, zoom: 11 });
+    } else {
+      homeMap.you.setLngLat(here);
+    }
+  }, () => {
+    homeMap.noLocation = true;
+    setHomeStatus();
+  }, { timeout: 8000, maximumAge: 10 * 60 * 1000 });
+}
+
+async function createHomeMap() {
+  // Cooperative gestures keep page scrolling working: Ctrl/⌘ + scroll or two fingers move the map.
+  homeMap.map = await newMap("home-map", BOSTON, 10.5, { cooperativeGestures: true });
+  homeMap.map.on("moveend", loadHomeCourses);
+  renderHomePins();
+  void loadHomeCourses();
+  locateOnHomeMap();
+}
+
+async function showHomeMap() {
+  homeMap.ready ??= createHomeMap().catch((error) => {
+    homeMap.ready = null;
+    throw error;
+  });
+  try {
+    await homeMap.ready;
+    homeMap.map.resize();
+  } catch {
+    setHomeStatus("The map could not load. All rounds are listed below.");
+  }
+}
+
+// ---- Course window: the rounds posted at one course ----
+let coursePlace = null;
+
+function openCoursePlace(place) {
+  coursePlace = place;
+  get("course-name").textContent = place.name;
+  const rounds = [...place.rounds].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  const meta = [rounds.length ? roundLabel(rounds.length) + " posted" : "No rounds yet"];
+  if (homeMap.you) {
+    const miles = homeMap.you.getLngLat().distanceTo(new maplibregl.LngLat(place.lng, place.lat)) / 1609.34;
+    meta.push((miles < 10 ? miles.toFixed(1) : Math.round(miles)) + " mi from you");
+  }
+  get("course-meta").textContent = meta.join(" · ");
+  get("course-rounds").replaceChildren(...rounds.map((post) => {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "course-round";
+    const tile = document.createElement("div");
+    tile.className = "date-tile";
+    const month = document.createElement("span");
+    month.textContent = formatDate(post.date, { month: "short" });
+    const day = document.createElement("strong");
+    day.textContent = formatDate(post.date, { day: "numeric" });
+    tile.append(month, day);
+    const main = document.createElement("div");
+    main.className = "course-round-main";
+    const when = document.createElement("strong");
+    when.textContent = formatDate(post.date, { weekday: "short" }) + " · " + formatTime(post.time) + " ET · " + post.holes + " holes";
+    const who = document.createElement("span");
+    who.textContent = "Hosted by " + post.host;
+    main.append(when, who);
+    const status = document.createElement("span");
+    status.className = "status";
+    status.textContent = post.available ? post.available + (post.available === 1 ? " spot left" : " spots left") : "Full";
+    button.append(tile, main, status);
+    button.addEventListener("click", () => {
+      get("course-dialog").close();
+      void openRound(post.id);
+    });
+    item.append(button);
+    return item;
+  }));
+  get("course-empty").hidden = rounds.length > 0;
+  get("course-dialog").showModal();
+  get("course-dialog").querySelector(".close").focus();
+}
+
+get("course-dialog").querySelector(".close").addEventListener("click", () => get("course-dialog").close());
+get("course-post").addEventListener("click", () => {
+  get("course-dialog").close();
+  postPreset = state.profile ? coursePlace?.name ?? null : null;
+  get("new-post").click();
+});
 
 // Crops a chosen image to the given size in the browser, so uploads stay small.
 async function resizeImage(file, width, height) {
@@ -1224,10 +1426,14 @@ const filters = ["hole-filter"];
 get("tee-time").replaceChildren(...TEE_TIMES.map((time) => new Option(formatTime(time), time)));
 document.querySelectorAll("select").forEach(enhanceSelect);
 document.querySelectorAll("input[type=date]").forEach(enhanceDate);
+let postPreset = null;
 setupDialog("post", "new-post", (fields) => {
   fields.date.min = dateKey();
   fields.date.value = dateKey();
   fields.time.value = "08:00";
+  // "Post a round here" from a course window fills in that course.
+  if (postPreset) fields.course.value = postPreset;
+  postPreset = null;
   // Wait for showModal so the map can measure its size.
   setTimeout(openCourseMap);
 }, async (data) => {

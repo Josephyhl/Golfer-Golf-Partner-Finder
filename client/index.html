@@ -44,11 +44,14 @@
   </div>
 </div></header>
 <main class="shell" id="home" aria-labelledby="title">
-  <section class="hero" aria-labelledby="title">
-    <div><p class="location">● &nbsp; GREATER BOSTON, MA</p>
-    <h1 id="title">Find your<br>next foursome.</h1>
-    <p>Discover local tee times and find golfers to play with.</p>
-    <a class="hero-button" href="#rounds">Explore nearby rounds</a></div>
+  <section class="home-map" aria-labelledby="title">
+    <div class="home-map-canvas" id="home-map" role="region" aria-label="Map of golf courses near you"></div>
+    <div class="home-map-card">
+      <p class="location">GREATER BOSTON, MA</p>
+      <h1 id="title">Who's playing near you?</h1>
+      <p class="muted" id="home-map-status">Loading the map…</p>
+      <a class="text-button" href="#rounds">See all rounds ↓</a>
+    </div>
   </section>
   <section id="rounds" aria-labelledby="round-title">
     <div class="section-head"><div><h2 id="round-title">Nearby rounds</h2><p>Find an open spot around Greater Boston.</p></div><button type="button" class="secondary" id="refresh-posts">Refresh</button></div>
@@ -212,6 +215,13 @@
       <p class="muted" id="golfer-bag-empty" hidden>No clubs added yet.</p>
     </div>
   </div>
+</dialog>
+<dialog id="course-dialog" aria-labelledby="course-name">
+  <div class="dialog-heading"><h2 id="course-name"></h2><button type="button" class="close" aria-label="Close">×</button></div>
+  <p class="muted course-meta" id="course-meta"></p>
+  <ul class="course-rounds" id="course-rounds" aria-label="Rounds at this course"></ul>
+  <p class="muted course-empty" id="course-empty" hidden>No one has posted a round here yet.</p>
+  <button type="button" class="primary course-post" id="course-post">Post a round here</button>
 </dialog>
 <dialog id="bag-dialog">
   <form id="bag-form" novalidate>

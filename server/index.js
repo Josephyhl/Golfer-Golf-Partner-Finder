@@ -69,10 +69,14 @@ function summarizeScores(rounds) {
 const roundsOf = (db, user) =>
   db.prepare("SELECT course, date, holes, strokes FROM scores WHERE user_id = ? ORDER BY date DESC, id DESC").all(user);
 
+// A round's saved position, or else a known course with the same name (rounds posted by typing).
+const knownCourse = (column) => `COALESCE(p.${column},
+  (SELECT ${column} FROM courses WHERE name = p.course COLLATE NOCASE ORDER BY id LIMIT 1))`;
+
 function getHome(db, user) {
   const posts = db.prepare(`
     SELECT p.id, p.course, p.date, p.time, p.holes, p.note, u.name AS host, u.id AS hostId,
-           ${photoVersion("u.id", "avatar")} AS hostAvatar,
+           ${photoVersion("u.id", "avatar")} AS hostAvatar, ${knownCourse("lat")} AS lat, ${knownCourse("lng")} AS lng,
            p.user_id = ? AS own, p.spots - COUNT(m.user_id) AS available,
            EXISTS(SELECT 1 FROM memberships WHERE post_id = p.id AND user_id = ?) AS joined
     FROM posts p JOIN users u ON u.id = p.user_id
@@ -108,7 +112,7 @@ function getRound(db, postId, user) {
   if (!round) throw new HttpError(404, "This round is no longer available.");
   if (round.lat === null) {
     // Rounds posted by typing a name: use a known course with the same name, if any.
-    const known = db.prepare("SELECT lat, lng FROM courses WHERE name = ? COLLATE NOCASE LIMIT 1").get(round.course);
+    const known = db.prepare("SELECT lat, lng FROM courses WHERE name = ? COLLATE NOCASE ORDER BY id LIMIT 1").get(round.course);
     Object.assign(round, known ?? {});
   }
   const { hostId, ...details } = round;
@@ -235,8 +239,7 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
         respond(res, 200, getRound(db, Number(roundPath[1]), user));
         return;
       }
-      if (!user) throw new HttpError(401, "Sign in to continue.");
-
+      // Anyone can see stored courses on the home map; only signed-in golfers trigger downloads.
       if (path === API.courses && req.method === "GET") {
         const lat = Number(url.searchParams.get("lat"));
         const lng = Number(url.searchParams.get("lng"));
@@ -244,9 +247,11 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
             !(Math.abs(lat) <= 90) || !(Math.abs(lng) <= 180)) {
           throw new HttpError(400, "Check the map location.");
         }
-        respond(res, 200, { courses: await findCourses(lat, lng) });
+        respond(res, 200, { courses: await findCourses(lat, lng, { download: Boolean(user) }) });
         return;
       }
+
+      if (!user) throw new HttpError(401, "Sign in to continue.");
 
       const golferPath = /^\/api\/golfers\/(\d+)$/.exec(path);
       if (golferPath && req.method === "GET") {

@@ -53,6 +53,12 @@ Done:
   9/18 holes, 1–3 spots, note). The form shows a draggable, minimal map centered on the
   golfer's location (Boston if location is blocked) with pins for nearby golf
   courses; tapping a pin fills in the course name.
+- Home map: the home page opens on a large map centered on your location (Boston
+  if location is blocked), with a blue dot for you and a pin for each nearby
+  golf course. Courses with rounds posted get a dark pin with a count. Tapping a
+  course opens a window listing its upcoming rounds (tap one for details), or
+  "Post a round here" to start a post with that course filled in. Guests see
+  the stored courses too; only signed-in golfers make the server look up new areas.
 - Joining: join and leave a round; capacity is enforced in a transaction.
   Filter by holes; manual refresh.
 - My rounds: a page listing the upcoming rounds you have joined, with Leave
@@ -106,7 +112,7 @@ The map uses MapLibre GL (installed with `npm ci` and served from
 Positron style toward a soft, Apple Maps–like look and hides buildings, small
 roads and minor labels. Nearby
 courses come from OpenStreetMap through the public Overpass API and are served
-by `/api/courses` to signed-in users. The server splits the map into 0.5° cells,
+by `/api/courses`; guests get only courses already stored, and only signed-in golfers trigger new lookups. The server splits the map into 0.5° cells,
 fetches a cell the first time someone looks there, stores it in SQLite and
 refreshes it monthly; only the cell's bounds are sent out, never the golfer's
 position. Greater Boston is bundled in `server/courses-seed.json` (© OpenStreetMap

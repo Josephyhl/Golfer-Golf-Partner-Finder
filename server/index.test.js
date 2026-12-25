@@ -125,7 +125,7 @@ test("accounts share posts, reserve one spot, and keep scores private across res
   assert.notEqual(login.cookie, host);
 });
 
-test("nearby courses need an account, use the seed, fetch new areas once, and sort by distance", async (t) => {
+test("guests see stored courses only; signed-in golfers fetch new areas once, sorted by distance", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "fairway-"));
   const lookups = [];
   const server = createApp({ database: join(directory, "test.sqlite"), courseSource: async (cell) => {
@@ -146,7 +146,10 @@ test("nearby courses need an account, use the seed, fetch new areas once, and so
   });
   const base = "http://127.0.0.1:" + server.address().port;
   const query = API.courses + "?lat=40.1&lng=-100.06";
-  assert.equal((await fetch(base + query)).status, 401);
+  // Guests never trigger a download: an unknown area is empty, the bundled Boston seed works.
+  assert.deepEqual(await (await fetch(base + query)).json(), { courses: [] });
+  assert.ok((await (await fetch(base + API.courses + "?lat=42.3601&lng=-71.0589")).json()).courses.length > 10);
+  assert.equal(lookups.length, 0);
   const signup = await fetch(base + API.register, { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name: "Map", email: "map@example.test", password: "1" }) });
   const cookie = signup.headers.get("Set-Cookie").split(";")[0];
@@ -163,6 +166,8 @@ test("nearby courses need an account, use the seed, fetch new areas once, and so
   assert.ok(fetched >= 1);
   await get(query);
   assert.equal(lookups.length, fetched);
+  // Once stored, guests see the area too.
+  assert.equal((await (await fetch(base + query)).json()).courses.length, 2);
   assert.equal((await get(API.courses + "?lat=40.1&lng=-119.8")).status, 502);
 });
 
@@ -206,6 +211,12 @@ test("round details show the course location, members to signed-in golfers, and 
   assert.equal(seen.round.joined, 1);
   assert.equal(seen.round.available, 1);
   assert.equal((await call(API.round(typed.id))).payload.round.lat, null);
+  // The home feed carries positions for the map: saved, looked up by name (seeded course), or none.
+  const named = (await call(API.posts, { method: "POST", cookie: host, body: { ...round, course: "fresh pond golf course" } }))
+    .payload.posts.find((post) => post.course === "fresh pond golf course");
+  const feed = (await call(API.home)).payload.posts;
+  assert.deepEqual([pinned, named, typed].map(({ id }) => feed.find((post) => post.id === id)).map(({ lat }) => typeof lat),
+    ["number", "number", "object"]);
   assert.equal((await call(API.round(9999))).status, 404);
 
   const hostId = seen.members[0].id;

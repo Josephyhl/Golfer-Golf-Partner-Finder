@@ -83,8 +83,9 @@ export function createCourseFinder(db, source = overpassCourses) {
     if (!db.prepare("SELECT 1 FROM course_cells WHERE cell = ?").get(cell)) store(cell, courses, seed.fetched);
   }
 
-  async function ensureCell(cell) {
+  async function ensureCell(cell, download) {
     const row = db.prepare("SELECT fetched FROM course_cells WHERE cell = ?").get(cell);
+    if (!download) return Boolean(row);
     if (row && row.fetched > Date.now() - refreshMs) return true;
     if (!pending.has(cell)) {
       const [south, west] = cell.split(",").map(Number);
@@ -97,15 +98,16 @@ export function createCourseFinder(db, source = overpassCourses) {
     return await pending.get(cell) || Boolean(row);
   }
 
-  return async function findCourses(lat, lng) {
+  // With download false (guests), only stored cells are used and nothing is fetched.
+  return async function findCourses(lat, lng, { download = true } = {}) {
     const dLat = radiusKm / 111;
     const dLng = radiusKm / (111 * Math.max(Math.cos(lat * Math.PI / 180), 0.05));
     const cells = new Set();
     for (const y of [lat - dLat, lat + dLat]) {
       for (const x of [lng - dLng, lng + dLng]) cells.add(cellKey(y, x));
     }
-    const ready = await Promise.all([...cells].map(ensureCell));
-    if (!ready.some(Boolean)) {
+    const ready = await Promise.all([...cells].map((cell) => ensureCell(cell, download)));
+    if (download && !ready.some(Boolean)) {
       throw new HttpError(502, "Could not load nearby courses. Type the course name instead.");
     }
     const center = { lat, lng };
