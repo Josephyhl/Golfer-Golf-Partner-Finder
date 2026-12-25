@@ -279,6 +279,7 @@ function render() {
   renderPosts();
   renderMyRounds();
   renderProfile();
+  renderDrawer();
   renderHomePins();
   // The Messages page depends on who is signed in, so refresh it when that data changes.
   if (!get("messages").hidden) void showMessages();
@@ -382,28 +383,42 @@ get("auth-mode").addEventListener("click", () => setAuthMode(!authRegistering));
 get("profile-signin").addEventListener("click", requireAccount);
 get("my-rounds-signin").addEventListener("click", requireAccount);
 get("messages-signin").addEventListener("click", requireAccount);
-function closeNavMenu(returnFocus = false) {
-  get("nav-menu").hidden = true;
-  get("menu-button").setAttribute("aria-expanded", "false");
-  if (returnFocus) get("menu-button").focus();
+const drawer = get("nav-drawer");
+function closeNavMenu() {
+  if (drawer.open) drawer.close();
 }
 
 get("menu-button").addEventListener("click", () => {
-  const menu = get("nav-menu");
   closeSettings();
-  menu.hidden = !menu.hidden;
-  get("menu-button").setAttribute("aria-expanded", String(!menu.hidden));
-  if (!menu.hidden) (menu.querySelector("[aria-current=page]") ?? menu.querySelector("a")).focus();
+  drawer.showModal();
+  get("menu-button").setAttribute("aria-expanded", "true");
+  (drawer.querySelector(".nav-menu [aria-current=page]") ?? drawer.querySelector(".nav-menu a")).focus();
 });
-get("nav-menu").addEventListener("click", (event) => {
-  if (event.target.closest("a")) closeNavMenu();
+// The dialog returns focus to the menu button when it closes (Escape included).
+drawer.addEventListener("close", () => get("menu-button").setAttribute("aria-expanded", "false"));
+drawer.addEventListener("click", (event) => {
+  // A click on the dimmed area outside the panel lands on the dialog itself.
+  if (event.target === drawer || event.target.closest("a")) closeNavMenu();
 });
-document.addEventListener("click", (event) => {
-  if (!event.target.closest(".nav-wrap")) closeNavMenu();
+get("drawer-close").addEventListener("click", closeNavMenu);
+get("drawer-post").addEventListener("click", () => {
+  closeNavMenu();
+  get("new-post").click();
 });
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !get("nav-menu").hidden) closeNavMenu(true);
+get("drawer-signin").addEventListener("click", () => {
+  closeNavMenu();
+  requireAccount();
 });
+
+function renderDrawer() {
+  const { profile } = state;
+  get("drawer-user").hidden = !profile;
+  get("drawer-signin").hidden = Boolean(profile);
+  if (!profile) return;
+  fillAvatar(get("drawer-avatar"), profile.name, profile.avatar);
+  get("drawer-name").textContent = profile.name;
+  get("drawer-detail").textContent = [profile.skill, profile.location].filter(Boolean).join(" · ") || "View your profile";
+}
 
 function closeSettings() {
   get("settings-menu").hidden = true;

@@ -68,7 +68,8 @@ Done:
   golfers also see the host and players; clicking one shows their name,
   location, skill and bio. The course position is saved when the host picks a
   map pin, or looked up by course name for typed names.
-- Header: menu button at the top left (Discover, My rounds, Messages, My profile) and a round
+- Header: menu button at the top left opens a side panel that slides in from the
+  left (Discover, My rounds, Messages, My profile, Post a round, your account), and a round
   account button at the top right; when signed in it opens a Settings menu
   with My profile, Edit profile and Sign out.
 - Consistent controls: every dropdown and date field uses the site's own
