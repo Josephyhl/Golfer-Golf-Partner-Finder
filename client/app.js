@@ -92,7 +92,7 @@ function showCover(element, url) {
   element.classList.toggle("empty", !url);
 }
 
-function gameRow(game) {
+function gameRow(game, editable = false) {
   const row = document.createElement("li");
   row.className = "recent-game-row";
   const info = document.createElement("p");
@@ -104,7 +104,20 @@ function gameRow(game) {
   info.append(details);
   const score = document.createElement("strong");
   score.textContent = game.strokes + " strokes";
-  row.append(info, score);
+  if (!editable) {
+    row.append(info, score);
+    return row;
+  }
+  const side = document.createElement("div");
+  side.className = "score-side";
+  const edit = document.createElement("button");
+  edit.type = "button";
+  edit.className = "text-button";
+  edit.textContent = "Edit";
+  edit.setAttribute("aria-label", "Edit score at " + game.course);
+  edit.addEventListener("click", () => openScoreEditor(game));
+  side.append(score, edit);
+  row.append(info, side);
   return row;
 }
 
@@ -299,7 +312,7 @@ function renderProfile() {
   }
 
   const recentGames = get("recent-games");
-  recentGames.replaceChildren(...scores.recentRounds.map(gameRow));
+  recentGames.replaceChildren(...scores.recentRounds.map((game) => gameRow(game, true)));
   recentGames.hidden = scores.recentRounds.length === 0;
   get("recent-games-empty").hidden = !recentGames.hidden;
 
@@ -381,6 +394,8 @@ function setAuthMode(registering) {
   get("auth-submit").textContent = registering ? "Create account" : "Sign in";
   get("auth-mode").textContent = registering ? "Already have an account? Sign in" : "Create an account";
   get("register-name").hidden = !registering;
+  get("auth-password-hint").hidden = !registering;
+  get("auth-password-hint").textContent = "Use at least " + PASSWORD_MIN + " characters.";
   form.elements.namedItem("name").required = registering;
   form.elements.password.autocomplete = registering ? "new-password" : "current-password";
   form.querySelector(".form-error").hidden = true;
@@ -606,11 +621,66 @@ setupDialog("bag", "edit-bag", () => {
   updateBagTotal();
 }, () => save(API.bag, "PUT", readBag(), "Bag saved."));
 
+// The score dialog logs a new round, or edits one when editingScore holds its id.
+let editingScore = null;
+function setScoreMode(id) {
+  editingScore = id;
+  get("score-title").textContent = id ? "Edit score" : "Log a round";
+  get("score-submit").textContent = id ? "Save changes" : "Save score";
+  get("score-delete").hidden = !id;
+  get("score-delete-confirm").hidden = true;
+  get("score-delete-start").hidden = false;
+}
 setupDialog("score", "add-score", (fields) => {
+  setScoreMode(null);
   fields.date.value = dateKey();
   fields.date.max = dateKey();
-}, (data) => save(API.scores, "POST",
-  { ...data, holes: Number(data.holes), strokes: Number(data.strokes) }, "Score logged."));
+}, (data) => {
+  const score = { ...data, holes: Number(data.holes), strokes: Number(data.strokes) };
+  return editingScore ? save(API.score(editingScore), "PUT", score, "Score updated.")
+    : save(API.scores, "POST", score, "Score logged.");
+});
+
+function openScoreEditor(game) {
+  if (!requireAccount()) return;
+  const form = get("score-form");
+  form.reset();
+  form.querySelector(".form-error").hidden = true;
+  setScoreMode(game.id);
+  const fields = form.elements;
+  fields.course.value = game.course;
+  fields.date.max = dateKey();
+  fields.date.value = game.date;
+  fields.holes.value = String(game.holes);
+  fields.strokes.value = String(game.strokes);
+  syncPickers(form);
+  get("score-dialog").showModal();
+}
+get("score-delete-start").addEventListener("click", () => {
+  get("score-delete-start").hidden = true;
+  get("score-delete-confirm").hidden = false;
+  get("score-delete-no").focus();
+});
+get("score-delete-no").addEventListener("click", () => {
+  get("score-delete-confirm").hidden = true;
+  get("score-delete-start").hidden = false;
+  get("score-delete-start").focus();
+});
+get("score-delete-yes").addEventListener("click", async () => {
+  const button = get("score-delete-yes");
+  const error = get("score-form").querySelector(".form-error");
+  button.disabled = true;
+  try {
+    update(await request(API.score(editingScore), "DELETE"));
+    get("score-dialog").close();
+    notify("Score deleted.");
+  } catch (failure) {
+    error.textContent = failure instanceof ApiError ? failure.message : "Could not reach the server. Try again.";
+    error.hidden = false;
+  } finally {
+    button.disabled = false;
+  }
+});
 
 const BOSTON = { lng: -71.0589, lat: 42.3601 };
 const STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
@@ -1211,7 +1281,7 @@ function messageBubbles(container, messages) {
       lastPost = message.post.id;
     }
     const bubble = document.createElement("div");
-    bubble.className = "bubble " + (message.fromMe ? "mine" : "theirs");
+    bubble.className = "bubble " + (message.kind === "notice" ? "notice" : message.fromMe ? "mine" : "theirs");
     const body = document.createElement("p");
     body.textContent = message.body;
     const time = document.createElement("time");
@@ -1504,8 +1574,11 @@ function renderRound() {
   get("round-members").hidden = !members;
   get("round-members-guest").hidden = Boolean(members);
   const join = get("round-join");
-  join.textContent = round.own ? "You're hosting this round" : round.joined ? "Leave round" : round.available ? "Join round" : "Round is full";
-  join.disabled = Boolean(round.own || (!round.joined && !round.available));
+  join.hidden = Boolean(round.own);
+  join.textContent = round.joined ? "Leave round" : round.available ? "Join round" : "Round is full";
+  join.disabled = Boolean(!round.joined && !round.available);
+  get("host-actions").hidden = !round.own;
+  get("cancel-confirm").hidden = true;
   get("round-message").hidden = Boolean(round.own);
   get("round-message").textContent = "Message " + round.host;
 }
@@ -1516,6 +1589,7 @@ async function openRound(id) {
   get("round-error").hidden = true;
   get("golfer-view").hidden = true;
   get("compose-view").hidden = true;
+  get("edit-view").hidden = true;
   get("round-view").hidden = false;
   try {
     roundView.data = await request(API.round(id));
@@ -1530,6 +1604,78 @@ async function openRound(id) {
   await showRoundMap(roundView.data.round);
 }
 
+// ---- Host: edit or cancel a round ----
+const editForm = get("edit-form");
+get("round-edit").addEventListener("click", () => {
+  const { round } = roundView.data;
+  editForm.reset();
+  editForm.querySelector(".form-error").hidden = true;
+  const fields = editForm.elements;
+  fields.date.min = dateKey();
+  fields.date.value = round.date;
+  fields.time.value = round.time;
+  fields.holes.value = String(round.holes);
+  fields.spots.value = String(round.spots);
+  fields.note.value = round.note;
+  syncPickers(editForm);
+  get("edit-course").textContent = round.course;
+  get("round-view").hidden = true;
+  get("edit-view").hidden = false;
+  get("edit-back").focus();
+});
+get("edit-back").addEventListener("click", () => {
+  get("edit-view").hidden = true;
+  get("round-view").hidden = false;
+  get("round-edit").focus();
+});
+editForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = editForm.querySelector("[type=submit]");
+  const error = editForm.querySelector(".form-error");
+  error.hidden = true;
+  button.disabled = true;
+  try {
+    const data = Object.fromEntries(new FormData(editForm));
+    update(await request(API.round(roundView.id), "PUT",
+      { ...data, holes: Number(data.holes), spots: Number(data.spots) }));
+    notify("Round updated.");
+    await openRound(roundView.id);
+  } catch (failure) {
+    error.textContent = failure instanceof ApiError ? failure.message : "Could not reach the server. Try again.";
+    error.hidden = false;
+  } finally {
+    button.disabled = false;
+  }
+});
+get("round-cancel").addEventListener("click", () => {
+  const players = (roundView.data.members ?? []).filter((member) => !member.host).length;
+  get("cancel-confirm-text").textContent = (players
+    ? "Cancel this round? The " + (players === 1 ? "player" : players + " players") + " who joined will get a message."
+    : "Cancel this round? No one has joined yet.") + " This can't be undone.";
+  get("host-actions").hidden = true;
+  get("cancel-confirm").hidden = false;
+  get("cancel-no").focus();
+});
+get("cancel-no").addEventListener("click", () => {
+  get("cancel-confirm").hidden = true;
+  get("host-actions").hidden = false;
+  get("round-cancel").focus();
+});
+get("cancel-yes").addEventListener("click", async () => {
+  const button = get("cancel-yes");
+  button.disabled = true;
+  try {
+    update(await request(API.round(roundView.id), "DELETE"));
+    get("round-dialog").close();
+    notify("Round canceled.");
+  } catch (failure) {
+    get("round-error").textContent = failure instanceof ApiError ? failure.message : "Could not reach the server. Try again.";
+    get("round-error").hidden = false;
+  } finally {
+    button.disabled = false;
+  }
+});
+
 async function openGolfer(id) {
   get("round-error").hidden = true;
   try {
@@ -1541,7 +1687,7 @@ async function openGolfer(id) {
       get("golfer-avg-" + holes).textContent = average === null ? "—" : average.toFixed(1);
     }
     get("golfer-total").textContent = scores.total;
-    get("golfer-games").replaceChildren(...scores.recentRounds.map(gameRow));
+    get("golfer-games").replaceChildren(...scores.recentRounds.map((game) => gameRow(game)));
     get("golfer-games").hidden = scores.recentRounds.length === 0;
     const clubs = renderBag(get("golfer-bag"), golfer.bag);
     get("golfer-bag").hidden = clubs === 0;
@@ -1592,6 +1738,7 @@ get("distance-filter").addEventListener("change", () => {
   if (get("distance-filter").value) askForLocation();
 });
 get("tee-time").replaceChildren(...TEE_TIMES.map((time) => new Option(formatTime(time), time)));
+get("edit-time").replaceChildren(...TEE_TIMES.map((time) => new Option(formatTime(time), time)));
 document.querySelectorAll("select").forEach(enhanceSelect);
 document.querySelectorAll("input[type=date]").forEach(enhanceDate);
 let postPreset = null;

@@ -40,8 +40,12 @@ export function credentials(data, registering) {
   const email = text(data, "email", 254).toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) invalid("email");
   const { password } = data;
-  if (typeof password !== "string" || password.length === 0) {
+  if (typeof password !== "string" || password.length === 0 || password.length > 200) {
     invalid("password");
+  }
+  // Existing accounts may have shorter passwords, so only new accounts need the minimum.
+  if (registering && password.length < PASSWORD_MIN) {
+    throw new HttpError(400, "Use at least " + PASSWORD_MIN + " characters for your password.");
   }
   return { email, password, name: registering ? text(data, "name", 45) : undefined };
 }
@@ -70,6 +74,16 @@ export function postInput(data) {
     course: text(data, "course", 80), date: roundDate, time: choice(data, "time", TEE_TIMES),
     holes: choice(data, "holes", HOLES),
     spots: integer(data, "spots", 1, 3), note: text(data, "note", 220, 0), ...location(data),
+  };
+}
+
+// What a host can change about a posted round (the course stays; cancel and repost to change it).
+export function roundEditInput(data) {
+  const roundDate = date(data);
+  if (roundDate < dateKey()) invalid("date");
+  return {
+    date: roundDate, time: choice(data, "time", TEE_TIMES), holes: choice(data, "holes", HOLES),
+    spots: integer(data, "spots", 1, 3), note: text(data, "note", 220, 0),
   };
 }
 

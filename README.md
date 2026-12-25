@@ -42,11 +42,11 @@ imported into this database.
 
 ## Progress
 
-Last updated: 2026-12-24. Tests: `npm test` passes (8 end-to-end tests).
+Last updated: 2026-12-24. Tests: `npm test` passes (9 end-to-end tests).
 
 Done:
 
-- Accounts: register, sign in, sign out; argon2id password hashing, hashed
+- Accounts: register (passwords need at least 8 characters), sign in, sign out; argon2id password hashing, hashed
   session tokens in an HttpOnly cookie, 7-day sessions, sign-in rate limiting.
 - Rounds feed: anyone can browse upcoming rounds; signed-in golfers can post a
   round (course, date, tee time in 15-minute steps from 5:00 AM to 8:00 PM,
@@ -62,6 +62,12 @@ Done:
   course opens a window listing its upcoming rounds (tap one for details), or
   "Post a round here" to start a post with that course filled in. Guests see
   the stored courses too; only signed-in golfers make the server look up new areas.
+- Hosting: the host sees Edit round and Cancel round in the round window.
+  Editing changes the date, tee time, holes, open spots (never below the
+  players already joined) and notes; the course stays. If the date, time or
+  holes change, every player who joined gets an automatic notice in Messages.
+  Canceling asks for confirmation, removes the round, and sends each player a
+  "Round canceled" notice. Notices don't count toward the one-message rule.
 - Joining: join and leave a round; capacity is enforced in a transaction.
   Filter by holes and by distance from you (within 5, 10, 25 or 50 miles);
   round cards show how far away each course is. Distances are worked out in
@@ -104,16 +110,15 @@ Done:
   golfer replies, you can send only one message; after a reply you can chat
   freely. The Messages page lists conversations with unread counts, and a red
   badge on the menu shows unread messages (checked every 20 seconds).
-- Scores: log a round; recent five games, 9-hole and 18-hole averages, and the
+- Scores: edit or delete any of your recent games from My profile (Edit on each
+  game opens the score window with a Delete option that asks to confirm).
+  Log a round; recent five games, 9-hole and 18-hole averages, and the
   five most-played courses with best score.
 - Security basics: same-origin check on API writes, CSP, JSON size limit,
   input validation shared through `shared/contracts.js`.
 
 Not done yet:
 
-- Edit or delete your own posts and scores.
-- Minimum password length at sign-up (any non-empty password is accepted when
-  creating an account; changed passwords need at least 8 characters).
 - Password reset and email verification.
 - The unused legacy `style`, `town` and `distance`
   columns in the database.

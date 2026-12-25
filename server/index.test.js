@@ -40,7 +40,7 @@ test("accounts share posts, reserve one spot, and keep scores private across res
     };
   }
 
-  const password = "1";
+  const password = "test pass 1";
   async function register(name) {
     const response = await call(API.register, { method: "POST",
       body: { name, email: name + "@example.test", password } });
@@ -151,7 +151,7 @@ test("guests see stored courses only; signed-in golfers fetch new areas once, so
   assert.ok((await (await fetch(base + API.courses + "?lat=42.3601&lng=-71.0589")).json()).courses.length > 10);
   assert.equal(lookups.length, 0);
   const signup = await fetch(base + API.register, { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: "Map", email: "map@example.test", password: "1" }) });
+    body: JSON.stringify({ name: "Map", email: "map@example.test", password: "test pass 1" }) });
   const cookie = signup.headers.get("Set-Cookie").split(";")[0];
   const get = (path) => fetch(base + path, { headers: { Cookie: cookie } });
   assert.equal((await get(API.courses + "?lat=95&lng=0")).status, 400);
@@ -189,7 +189,7 @@ test("round details show the course location, members to signed-in golfers, and 
     return { status: response.status, payload: await response.json(), cookie: response.headers.get("Set-Cookie")?.split(";")[0] };
   }
   async function register(name) {
-    return (await call(API.register, { method: "POST", body: { name, email: name + "@example.test", password: "1" } })).cookie;
+    return (await call(API.register, { method: "POST", body: { name, email: name + "@example.test", password: "test pass 1" } })).cookie;
   }
   const host = await register("Hosty");
   const player = await register("Playa");
@@ -242,10 +242,10 @@ test("golfers can upload, see and remove photos; demo seed only fills test accou
   });
   const base = "http://127.0.0.1:" + server.address().port;
   const signup = await fetch(base + API.register, { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: "Pic", email: "pic@example.test", password: "1" }) });
+    body: JSON.stringify({ name: "Pic", email: "pic@example.test", password: "test pass 1" }) });
   const cookie = signup.headers.get("Set-Cookie").split(";")[0];
   const real = await fetch(base + API.register, { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: "Real", email: "real@example.com", password: "1" }) });
+    body: JSON.stringify({ name: "Real", email: "real@example.com", password: "test pass 1" }) });
   const realCookie = real.headers.get("Set-Cookie").split(";")[0];
   const put = (kind, body, type = "image/png") => fetch(base + API.photo(kind), {
     method: "PUT", headers: { Cookie: cookie, "Content-Type": type }, body });
@@ -292,7 +292,7 @@ test("golfers save a bag of up to 14 clubs, shown on their golfer profile", asyn
   });
   const base = "http://127.0.0.1:" + server.address().port;
   const register = async (name) => (await fetch(base + API.register, { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name, email: name + "@example.test", password: "1" }) })).headers.get("Set-Cookie").split(";")[0];
+    body: JSON.stringify({ name, email: name + "@example.test", password: "test pass 1" }) })).headers.get("Set-Cookie").split(";")[0];
   const owner = await register("Owner");
   const viewer = await register("Viewer");
   const putBag = (bag) => fetch(base + API.bag, { method: "PUT", headers: { Cookie: owner, "Content-Type": "application/json" },
@@ -349,7 +349,7 @@ test("messages: one message until the other golfer replies, unread counts and co
     return { status: response.status, payload: await response.json(), cookie: response.headers.get("Set-Cookie")?.split(";")[0] };
   }
   const register = async (name) =>
-    (await call(API.register, { method: "POST", body: { name, email: name + "@example.test", password: "1" } })).cookie;
+    (await call(API.register, { method: "POST", body: { name, email: name + "@example.test", password: "test pass 1" } })).cookie;
   const host = await register("Host");
   const guest = await register("Guest");
   const other = await register("Other");
@@ -413,7 +413,7 @@ test("regions are looked up once per town, cached, and never fetched for guests"
   assert.equal(lookups.length, 0);
   assert.equal((await fetch(base + API.region + "?lat=95&lng=0")).status, 400);
   const signup = await fetch(base + API.register, { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: "Region", email: "region@example.test", password: "1" }) });
+    body: JSON.stringify({ name: "Region", email: "region@example.test", password: "test pass 1" }) });
   const cookie = signup.headers.get("Set-Cookie").split(";")[0];
   assert.equal(await region("?lat=42.3661&lng=-71.1043", cookie), "MA");
   // Rounded to about 1 km, so nearby points share the stored answer.
@@ -464,4 +464,79 @@ test("changing your password checks the current one and signs out other devices"
   assert.equal((await call(API.home, { cookie: laptop })).payload.profile, null);
   assert.equal((await call(API.login, { method: "POST", body: { email, password: first } })).status, 401);
   assert.equal((await call(API.login, { method: "POST", body: { email, password: "new secret 2" } })).status, 200);
+});
+
+test("hosts edit and cancel rounds with notices to players; golfers edit and delete their scores", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "fairway-"));
+  const server = createApp({ database: join(directory, "test.sqlite") });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    await rm(directory, { recursive: true, force: true });
+  });
+  const base = "http://127.0.0.1:" + server.address().port;
+  async function call(path, { method = "GET", body, cookie } = {}) {
+    const headers = { ...(body && { "Content-Type": "application/json" }), ...(cookie && { Cookie: cookie }) };
+    const response = await fetch(base + path, { method, headers, body: body && JSON.stringify(body) });
+    return { status: response.status, payload: await response.json(), cookie: response.headers.get("Set-Cookie")?.split(";")[0] };
+  }
+  const register = async (name) =>
+    (await call(API.register, { method: "POST", body: { name, email: name + "@example.test", password: "test pass 1" } })).cookie;
+
+  const short = await call(API.register, { method: "POST", body: { name: "Short", email: "short@example.test", password: "1234567" } });
+  assert.deepEqual([short.status, short.payload.error], [400, "Use at least 8 characters for your password."]);
+
+  const host = await register("Hosty");
+  const player = await register("Playa");
+  const other = await register("Other");
+  const day = dateKey(new Date(Date.now() + 3 * 864e5));
+  const posted = await call(API.posts, { method: "POST", cookie: host,
+    body: { course: "Fresh Pond Golf Course", date: day, time: "09:00", holes: 18, spots: 3, note: "Walking" } });
+  const id = posted.payload.posts[0].id;
+  await call(API.join(id), { method: "PUT", cookie: player });
+  await call(API.join(id), { method: "PUT", cookie: other });
+  const hostId = (await call(API.round(id), { cookie: player })).payload.members[0].id;
+  const edit = (body, cookie = host) => call(API.round(id), { method: "PUT", cookie, body });
+  const round = { date: day, time: "09:00", holes: 18, spots: 3, note: "Walking" };
+
+  assert.equal((await edit({ ...round, time: "10:00" }, player)).status, 403);
+  assert.match((await edit({ ...round, spots: 1 })).payload.error, /2 players have joined/);
+  // A note-only change sends nothing; a new time notifies each player.
+  assert.equal((await edit({ ...round, note: "Carts ok" })).status, 200);
+  assert.equal((await call(API.messages, { cookie: player })).payload.conversations.length, 0);
+  const moved = await edit({ ...round, time: "10:30", note: "Carts ok" });
+  assert.equal(moved.payload.posts.find((post) => post.id === id).time, "10:30");
+  const notice = (await call(API.thread(hostId), { cookie: player })).payload;
+  assert.equal(notice.messages.at(-1).kind, "notice");
+  assert.match(notice.messages.at(-1).body, /^Round update: Fresh Pond Golf Course is now .* at 10:30 AM ET, 18 holes\.$/);
+  assert.equal(notice.messages.at(-1).post.id, id);
+  // Notices don't count toward the one-message rule in either direction.
+  assert.equal(notice.canSend, true);
+  const playerId = (await call(API.round(id), { cookie: host })).payload.members.find((member) => member.name === "Playa").id;
+  assert.equal((await call(API.thread(playerId), { method: "POST", cookie: host, body: { body: "See you there" } })).status, 201);
+
+  assert.equal((await call(API.round(id), { method: "DELETE", cookie: player })).status, 403);
+  const canceled = await call(API.round(id), { method: "DELETE", cookie: host });
+  assert.equal(canceled.status, 200);
+  assert.ok(!canceled.payload.posts.some((post) => post.id === id));
+  assert.equal((await call(API.round(id))).status, 404);
+  for (const cookie of [player, other]) {
+    const last = (await call(API.thread(hostId), { cookie })).payload.messages.at(-1);
+    assert.equal(last.kind, "notice");
+    assert.match(last.body, /^Round canceled: Fresh Pond Golf Course on .* was canceled by the host\.$/);
+  }
+
+  const logged = await call(API.scores, { method: "POST", cookie: player,
+    body: { course: "Fresh Pond", date: dateKey(), holes: 9, strokes: 45 } });
+  const scoreId = logged.payload.scores.recentRounds[0].id;
+  const fixed = await call(API.score(scoreId), { method: "PUT", cookie: player,
+    body: { course: "Fresh Pond Golf Course", date: dateKey(), holes: 9, strokes: 43 } });
+  assert.deepEqual(fixed.payload.scores.recentRounds.map(({ course, strokes }) => [course, strokes]), [["Fresh Pond Golf Course", 43]]);
+  assert.equal((await call(API.score(scoreId), { method: "DELETE", cookie: other })).status, 404);
+  assert.equal((await call(API.score(scoreId), { method: "PUT", cookie: other,
+    body: { course: "X", date: dateKey(), holes: 9, strokes: 50 } })).status, 404);
+  const removed = await call(API.score(scoreId), { method: "DELETE", cookie: player });
+  assert.equal(removed.payload.scores.total, 0);
+  assert.equal((await call(API.score(scoreId), { method: "DELETE", cookie: player })).status, 404);
 });

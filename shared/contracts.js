@@ -44,6 +44,7 @@ export const API = {
   profile: "/api/profile",
   posts: "/api/posts",
   scores: "/api/scores",
+  score: (id) => "/api/scores/" + encodeURIComponent(id),
   courses: "/api/courses",
   region: "/api/region",
   join: (id) => "/api/posts/" + encodeURIComponent(id) + "/membership",

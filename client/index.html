@@ -242,6 +242,30 @@
     <p class="form-error" id="round-error" role="alert" hidden></p>
     <button type="button" class="primary round-join" id="round-join"></button>
     <button type="button" class="secondary round-message" id="round-message">Message host</button>
+    <div class="host-actions" id="host-actions" hidden>
+      <p class="muted">You're hosting this round.</p>
+      <div><button type="button" class="secondary" id="round-edit">Edit round</button>
+        <button type="button" class="secondary danger-button" id="round-cancel">Cancel round</button></div>
+    </div>
+    <div class="confirm-box" id="cancel-confirm" hidden>
+      <p id="cancel-confirm-text"></p>
+      <div><button type="button" class="primary danger-solid" id="cancel-yes">Cancel round</button>
+        <button type="button" class="secondary" id="cancel-no">Keep round</button></div>
+    </div>
+  </div>
+  <div id="edit-view" hidden>
+    <div class="dialog-heading"><button type="button" class="text-button golfer-back" id="edit-back">‹ Back to round</button><button type="button" class="close" aria-label="Close">×</button></div>
+    <h2 id="edit-title">Edit round</h2>
+    <p class="muted edit-course" id="edit-course"></p>
+    <form id="edit-form">
+      <div class="form-row"><label>Round date<input name="date" type="date" required></label><label>Tee time (Eastern)<select name="time" id="edit-time" required></select></label></div>
+      <div class="form-row"><label>Holes<select name="holes"><option value="9">9 holes</option><option value="18">18 holes</option></select></label>
+      <label>Open spots<select name="spots"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label></div>
+      <label>Notes<textarea name="note" rows="3" maxlength="220"></textarea></label>
+      <p class="muted edit-hint">Players who joined get a message if the date, time or holes change.</p>
+      <p class="form-error" role="alert" hidden></p>
+      <button type="submit" class="primary">Save changes</button>
+    </form>
   </div>
   <div id="compose-view" hidden>
     <div class="dialog-heading"><button type="button" class="text-button golfer-back" id="compose-back">‹ Back to round</button><button type="button" class="close" aria-label="Close">×</button></div>
@@ -334,13 +358,21 @@
 </dialog>
 <dialog id="score-dialog">
   <form id="score-form">
-    <div class="dialog-heading"><h2>Log a round</h2><button type="button" class="close" aria-label="Close">×</button></div>
+    <div class="dialog-heading"><h2 id="score-title">Log a round</h2><button type="button" class="close" aria-label="Close">×</button></div>
     <label>Course<input name="course" required maxlength="80"></label>
     <label>Date played<input name="date" type="date" required></label>
     <div class="form-row"><label>Holes<select name="holes"><option value="9">9 holes</option><option value="18">18 holes</option></select></label>
       <label>Total strokes<input name="strokes" type="number" min="9" max="999" step="1" required></label></div>
     <p class="form-error" role="alert" hidden></p>
-    <button type="submit" class="primary">Save score</button>
+    <button type="submit" class="primary" id="score-submit">Save score</button>
+    <div class="score-delete" id="score-delete" hidden>
+      <button type="button" class="text-button danger-button" id="score-delete-start">Delete this score</button>
+      <div class="confirm-box" id="score-delete-confirm" hidden>
+        <p>Delete this score? This can't be undone.</p>
+        <div><button type="button" class="primary danger-solid" id="score-delete-yes">Delete score</button>
+          <button type="button" class="secondary" id="score-delete-no">Keep</button></div>
+      </div>
+    </div>
   </form>
 </dialog>
 <dialog id="post-dialog">
@@ -365,6 +397,7 @@
     <label id="register-name" hidden>Display name<input name="name" maxlength="45" autocomplete="nickname"></label>
     <label>Email<input name="email" type="email" maxlength="254" autocomplete="email" required></label>
     <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+    <p class="muted auth-hint" id="auth-password-hint" hidden></p>
     <p class="form-error" role="alert" hidden></p>
     <button type="submit" class="primary" id="auth-submit">Sign in</button>
     <button type="button" class="text-button" id="auth-mode">Create an account</button>

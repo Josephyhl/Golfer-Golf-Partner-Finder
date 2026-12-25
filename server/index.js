@@ -5,9 +5,9 @@ import { API, dateKey, emptyBag, HOLES, scoreSummary } from "../shared/contracts
 import { clearSession, encodePassword, newSession, sessionUser, verifyPassword } from "./auth.js";
 import { createCourseFinder, createRegionFinder } from "./courses.js";
 import { openDatabase } from "./data.js";
-import { getThread, listConversations, messageInput, sendMessage, setupMessages, unreadCount } from "./messages.js";
+import { getThread, listConversations, messageInput, sendMessage, sendNotice, setupMessages, unreadCount } from "./messages.js";
 import { deletePhoto, photoUrl, photoVersion, readPhoto, savePhoto, sendPhoto, setupPhotos } from "./photos.js";
-import { bagInput, credentials, HttpError, passwordChange, postInput, profileInput, scoreInput } from "./validation.js";
+import { bagInput, credentials, HttpError, passwordChange, postInput, profileInput, roundEditInput, scoreInput } from "./validation.js";
 
 const assets = new Map([
   ["/", ["../client/index.html", "text/html; charset=utf-8"]],
@@ -67,7 +67,57 @@ function summarizeScores(rounds) {
 }
 
 const roundsOf = (db, user) =>
-  db.prepare("SELECT course, date, holes, strokes FROM scores WHERE user_id = ? ORDER BY date DESC, id DESC").all(user);
+  db.prepare("SELECT id, course, date, holes, strokes FROM scores WHERE user_id = ? ORDER BY date DESC, id DESC").all(user);
+
+function transaction(db, work) {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const result = work();
+    db.exec("COMMIT");
+    return result;
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+// "Tue, Dec 29 at 7:30 AM ET, 18 holes", for notices sent to a round's players.
+function roundSummary({ date, time, holes }) {
+  const day = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })
+    .format(new Date(date + "T00:00:00Z"));
+  const [hour, minute] = time.split(":").map(Number);
+  return day + " at " + (hour % 12 || 12) + ":" + String(minute).padStart(2, "0") + (hour < 12 ? " AM" : " PM") +
+    " ET, " + holes + " holes";
+}
+
+// The host edits (PUT) or cancels (DELETE) an upcoming round; joined players get a notice.
+async function changeRound(db, req, id, user) {
+  const post = db.prepare("SELECT id, user_id, course, date, time, holes FROM posts WHERE id = ? AND date >= ?")
+    .get(id, dateKey());
+  if (!post) throw new HttpError(404, "This round is no longer available.");
+  if (post.user_id !== user) throw new HttpError(403, "Only the host can change this round.");
+  const edit = req.method === "PUT" ? roundEditInput(await readJson(req)) : null;
+  transaction(db, () => {
+    const players = db.prepare("SELECT user_id FROM memberships WHERE post_id = ?").all(id).map((row) => row.user_id);
+    if (!edit) {
+      for (const player of players) {
+        sendNotice(db, user, player, "Round canceled: " + post.course + " on " + roundSummary(post) + " was canceled by the host.");
+      }
+      db.prepare("DELETE FROM posts WHERE id = ?").run(id);
+      return;
+    }
+    if (edit.spots < players.length) {
+      throw new HttpError(400, players.length + " players have joined, so keep at least " + players.length + " open spots.");
+    }
+    db.prepare("UPDATE posts SET date = ?, time = ?, holes = ?, spots = ?, note = ? WHERE id = ?")
+      .run(edit.date, edit.time, edit.holes, edit.spots, edit.note, id);
+    if (edit.date !== post.date || edit.time !== post.time || edit.holes !== post.holes) {
+      for (const player of players) {
+        sendNotice(db, user, player, "Round update: " + post.course + " is now " + roundSummary(edit) + ".", id);
+      }
+    }
+  });
+}
 
 // A round's saved position, or else a known course with the same name (rounds posted by typing).
 const knownCourse = (column) => `COALESCE(p.${column},
@@ -289,6 +339,26 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
         // Sign out every other device; this one gets a fresh session.
         db.prepare("DELETE FROM sessions WHERE user_id = ?").run(user);
         respond(res, 200, getHome(db, user), newSession(db, req, user, secure));
+        return;
+      }
+      if (roundPath && (req.method === "PUT" || req.method === "DELETE")) {
+        await changeRound(db, req, Number(roundPath[1]), user);
+        respond(res, 200, getHome(db, user));
+        return;
+      }
+      const scorePath = /^\/api\/scores\/(\d+)$/.exec(path);
+      if (scorePath && (req.method === "PUT" || req.method === "DELETE")) {
+        const id = Number(scorePath[1]);
+        let changes;
+        if (req.method === "DELETE") {
+          ({ changes } = db.prepare("DELETE FROM scores WHERE id = ? AND user_id = ?").run(id, user));
+        } else {
+          const score = scoreInput(await readJson(req));
+          ({ changes } = db.prepare("UPDATE scores SET course = ?, date = ?, holes = ?, strokes = ? WHERE id = ? AND user_id = ?")
+            .run(score.course, score.date, score.holes, score.strokes, id, user));
+        }
+        if (changes === 0) throw new HttpError(404, "This score could not be found.");
+        respond(res, 200, getHome(db, user));
         return;
       }
       const ownPhoto = /^\/api\/profile\/(avatar|cover)$/.exec(path);

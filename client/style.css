@@ -346,3 +346,20 @@ dialog.nav-drawer[open]::backdrop{background:#11271d8c}
 .password-form .password-hint{margin:-4px 0 0;font-size:.84rem}
 .password-form .form-error,.password-done{margin:0}
 .password-done{color:var(--green);font-weight:650}
+
+/* Host controls, confirmations, notices */
+.host-actions{display:grid;gap:8px}
+.host-actions p{margin:0;font-size:.9rem}
+.host-actions div,.confirm-box div{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.confirm-box{display:grid;gap:10px;padding:14px;border:1px solid #f0c9c5;background:#fdf4f3;border-radius:12px}
+.confirm-box p{margin:0;font-size:.92rem;color:#5c1d18}
+.danger-solid{background:#b3261e;border-color:#b3261e}
+.danger-solid:hover{background:#8f1d17}
+.edit-course{margin:2px 0 14px}
+.edit-hint,.auth-hint{margin:0;font-size:.84rem}
+.score-delete{display:grid;gap:10px;justify-items:start;border-top:1px solid var(--line);padding-top:12px}
+.score-delete .confirm-box{justify-self:stretch}
+.recent-game-row .score-side{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.recent-game-row .text-button{padding:4px 6px;font-size:.84rem}
+.bubble.notice{align-self:center;max-width:90%;background:#f3f5f1;border:1px dashed #c8d4c6;color:var(--ink);text-align:center;border-radius:12px}
+.bubble.notice p{font-size:.88rem}
