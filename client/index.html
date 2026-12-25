@@ -34,6 +34,7 @@
           <button type="button" class="primary drawer-post" id="drawer-post">+ Post a round</button>
           <a class="drawer-user" id="drawer-user" href="#profile" hidden><span class="avatar" id="drawer-avatar" aria-hidden="true"></span><span><strong id="drawer-name"></strong><small id="drawer-detail"></small></span></a>
           <button type="button" class="secondary drawer-signin" id="drawer-signin">Sign in</button>
+          <button type="button" class="text-button drawer-demo" id="drawer-demo">Try the demo</button>
         </div>
       </dialog>
     </div>
@@ -56,6 +57,10 @@
     </div>
   </div>
 </div></header>
+<div class="demo-bar" id="demo-bar" hidden><div class="shell demo-bar-inner">
+  <p><strong>You're trying the demo.</strong> Only you can see this account, and it's cleared after a day.</p>
+  <button type="button" class="secondary" id="demo-signup">Create your own account</button>
+</div></div>
 <main class="shell" id="home" aria-labelledby="title">
   <section class="home-map" aria-labelledby="title">
     <div class="home-map-canvas" id="home-map" role="region" aria-label="Map of golf courses near you"></div>
@@ -64,6 +69,7 @@
       <p class="location" id="home-location">GREATER BOSTON, MA</p>
       <h1 id="title">Who's playing near you?</h1>
       <p class="muted" id="home-map-status">Loading the map…</p>
+      <button type="button" class="primary home-demo" id="home-demo" hidden>Try the demo</button>
       <a class="text-button" href="#rounds">See all rounds ↓</a>
     </div>
   </section>
@@ -126,7 +132,7 @@
           <a class="secondary" href="#profile">View profile</a>
         </div>
       </section>
-      <section class="card settings-card" aria-labelledby="settings-password-title">
+      <section class="card settings-card" id="password-card" aria-labelledby="settings-password-title">
         <h2 id="settings-password-title">Password</h2>
         <p class="muted settings-intro">Changing your password signs you out on your other devices.</p>
         <form class="password-form" id="password-form" novalidate>
@@ -161,7 +167,7 @@
           <button type="button" class="secondary danger-button" id="settings-sign-out">Sign out</button>
         </div>
       </section>
-      <section class="card settings-card" aria-labelledby="settings-delete-title">
+      <section class="card settings-card" id="delete-card" aria-labelledby="settings-delete-title">
         <h2 id="settings-delete-title">Delete account</h2>
         <div class="settings-row" id="delete-start-row">
           <div><strong>Delete your Golfer account</strong><span class="muted">Removes your profile, photos, scores and messages, and cancels the rounds you're hosting. This can't be undone.</span></div>
@@ -483,6 +489,10 @@
     <p class="form-error" role="alert" hidden></p>
     <button type="submit" class="primary" id="auth-submit">Sign in</button>
     <button type="button" class="text-button" id="auth-mode">Create an account</button>
+    <div class="auth-demo">
+      <p class="muted">Just looking? Try Golfer with a sample account. No sign-up needed.</p>
+      <button type="button" class="secondary" id="auth-demo">Try the demo</button>
+    </div>
   </form>
 </dialog>
 <input type="file" id="photo-file" accept="image/jpeg,image/png,image/webp,image/heic" hidden>

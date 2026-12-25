@@ -484,6 +484,7 @@ function render() {
   renderDrawer();
   renderSettings();
   renderHomePins();
+  renderDemo();
   // Signing in lets the map look up new areas, so load the current view again.
   if (homeMap.map && homeMap.signedIn !== undefined && homeMap.signedIn !== Boolean(state.profile)) {
     void loadHomeCourses(true);
@@ -631,6 +632,48 @@ function renderDrawer() {
   get("drawer-detail").textContent = [t(profile.skill), profile.location].filter(Boolean).join(" · ") || t("View your profile");
 }
 
+// ---- One-click demo: a private, pre-filled account (see server/demo.js) ----
+function renderDemo() {
+  const demo = Boolean(state.profile?.demo);
+  document.body.classList.toggle("demo", demo);
+  get("demo-bar").hidden = !demo;
+  get("home-demo").hidden = Boolean(state.profile) || loading;
+  get("drawer-demo").hidden = Boolean(state.profile);
+}
+
+async function startDemo(button) {
+  button.disabled = true;
+  try {
+    update(await request(API.demo, "POST"));
+    if (get("auth-dialog").open) get("auth-dialog").close();
+    closeNavMenu();
+    homeMap.map?.jumpTo({ center: BOSTON, zoom: 10.5 });
+    notify(t("Welcome to the demo. Have a look around."));
+  } catch (error) {
+    notify(error instanceof ApiError ? error.message : t("Could not reach the server. Try again."));
+  } finally {
+    button.disabled = false;
+  }
+}
+for (const id of ["auth-demo", "drawer-demo", "home-demo"]) {
+  get(id).addEventListener("click", (event) => void startDemo(event.currentTarget));
+}
+// Leaves the demo (it can't be signed back into) and opens sign-up.
+get("demo-signup").addEventListener("click", async () => {
+  const button = get("demo-signup");
+  button.disabled = true;
+  try {
+    update(await request(API.logout, "POST"));
+    get("auth-form").reset();
+    setAuthMode(true);
+    get("auth-dialog").showModal();
+  } catch {
+    notify(t("Could not reach the server. Try again."));
+  } finally {
+    button.disabled = false;
+  }
+});
+
 function closeSettings() {
   get("settings-menu").hidden = true;
   get("account").setAttribute("aria-expanded", "false");
@@ -716,7 +759,7 @@ function renderSettings() {
   if (!profile) return;
   fillAvatar(get("settings-avatar"), profile.name, profile.avatar);
   get("settings-account-name").textContent = profile.name;
-  get("settings-email").textContent = profile.email ?? "";
+  get("settings-email").textContent = profile.demo ? t("Demo account") : profile.email ?? "";
   // Lets password managers save the new password under the right account.
   get("password-username").value = profile.email ?? "";
   get("delete-username").value = profile.email ?? "";
@@ -1271,6 +1314,8 @@ get("map-search").addEventListener("click", () => {
 // center: true (the "center on me" button) moves the map to you every time, with a fresh fix.
 function locateOnHomeMap({ center = false } = {}) {
   if (!navigator.geolocation) return;
+  // The demo's rounds are around Boston, so the map stays there unless you ask.
+  if (!center && state.profile?.demo) return;
   const button = homeMap.locateButton;
   if (center) button?.classList.add("busy");
   navigator.geolocation.getCurrentPosition(({ coords }) => {

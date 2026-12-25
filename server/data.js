@@ -67,6 +67,8 @@ export function openDatabase(path) {
   if (!userColumns.includes("suspended")) {
     db.exec("ALTER TABLE users ADD COLUMN suspended INTEGER NOT NULL DEFAULT 0; ALTER TABLE users ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0;");
   }
+  // Added later: the demo world a golfer belongs to (see demo.js); 0 for real golfers.
+  if (!userColumns.includes("world")) db.exec("ALTER TABLE users ADD COLUMN world INTEGER NOT NULL DEFAULT 0");
   // Added later: the round a score was logged from, so each round gets one score per golfer.
   const scoreColumns = db.prepare("PRAGMA table_info(scores)").all().map(({ name }) => name);
   if (!scoreColumns.includes("post_id")) {

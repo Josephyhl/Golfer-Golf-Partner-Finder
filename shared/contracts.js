@@ -41,6 +41,7 @@ export const API = {
   register: "/api/auth/register",
   login: "/api/auth/login",
   logout: "/api/auth/logout",
+  demo: "/api/auth/demo",
   profile: "/api/profile",
   posts: "/api/posts",
   scores: "/api/scores",

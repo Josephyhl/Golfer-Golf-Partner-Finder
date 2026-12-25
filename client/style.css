@@ -436,3 +436,9 @@ dialog.nav-drawer[open]::backdrop{background:#11271d8c}
 .blocked-empty{margin:0;font-size:.9rem}
 .delete-form{max-width:460px}
 .delete-form label{color:var(--ink)}
+/* One-click demo */
+.demo-bar{background:var(--lime);border-bottom:1px solid #cddb8f}.demo-bar-inner{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:8px}.demo-bar p{margin:0;font-size:.9rem}.demo-bar .secondary{flex:none;padding:6px 12px;font-size:.85rem}
+.home-demo{margin:6px 0 4px;padding:7px 13px;font-size:.85rem}.drawer-demo{justify-self:center}
+.auth-demo{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:13px}.auth-demo p{margin:0;font-size:.88rem}
+body.demo :is(#password-card,#delete-card,#thread-report,#round-report,#golfer-report){display:none}
+@media(max-width:560px){.demo-bar-inner{flex-direction:column;align-items:flex-start;gap:6px}.home-demo{margin-top:2px;padding:5px 10px;font-size:.78rem}}

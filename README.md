@@ -3,7 +3,8 @@
 **Find people to play golf with near you.** Golfer puts the golf courses around you on a map, shows the rounds other
 golfers have posted with open spots, and lets you join one, message the host, and log your score after you play.
 
-**Live: [golfer-partner-finder.fly.dev](https://golfer-partner-finder.fly.dev)**
+**Live: [golfer-partner-finder.fly.dev](https://golfer-partner-finder.fly.dev)**: press **Try the demo** to look around
+with a sample account, no sign-up needed.
 
 ![Golfer home page: a map of Greater Boston with golf course pins and the nearby rounds list](docs/screenshots/home.jpg)
 
@@ -79,7 +80,7 @@ one account in a regular browser window and another in a private window.
 
 ## Progress
 
-Last updated: 2026-12-24. Tests: `npm test` passes (13 end-to-end tests).
+Last updated: 2026-12-25. Tests: `npm test` passes (19 end-to-end tests).
 
 Done:
 
@@ -200,6 +201,17 @@ Done:
   `remove-round <round>` and `clear-profile <golfer>` take down content, and
   `golfer <golfer>` shows their report history. Apple expects reports to be
   acted on within 24 hours.
+- One-click demo: "Try the demo" (on the home map, in the menu and in the
+  sign-in window) gives each visitor a private, filled-in world of their own:
+  the account "Jordan Lee" plus four golfers with photos, bags and scores, six
+  upcoming rounds around Boston (one joined, one hosted), three played rounds
+  (the newest without a score, so the reminder shows) and three conversations,
+  two unread. Golfers only see others in the same world, so demo visitors and
+  real golfers never see or message each other (`users.world`, checked in
+  `hiddenSql`). A banner says it's the demo; the account has no password, so
+  signing out (or "Create your own account") ends it, and it can't change a
+  password, delete itself or file reports. Worlds are removed after 24 hours,
+  and the oldest goes first beyond 100 (`server/demo.js`).
 - Security basics: same-origin check on API writes, CSP, JSON size limit,
   input validation shared through `shared/contracts.js`.
 
@@ -208,7 +220,6 @@ Not done yet:
 - Password reset and email verification.
 - The unused legacy `style`, `town` and `distance`
   columns in the database.
-- A one-click demo login for visitors.
 
 ## Map and course data
 

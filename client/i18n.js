@@ -547,4 +547,12 @@ const ZH = {
   "You can't message this golfer.": "你无法给这位球友发消息。",
   "This account has been suspended for breaking Golfer's rules.": "此账号因违反 Golfer 规则已被停用。",
   "Your password is incorrect.": "密码不正确。",
+  "You're trying the demo.": "你正在试用演示账号。",
+  "Only you can see this account, and it's cleared after a day.": "这个账号只有你能看到，一天后会被清除。",
+  "Create your own account": "创建自己的账号",
+  "Try the demo": "试用演示",
+  "Just looking? Try Golfer with a sample account. No sign-up needed.": "只是看看？用示例账号试用 Golfer，无需注册。",
+  "Demo account": "演示账号",
+  "Welcome to the demo. Have a look around.": "欢迎试用演示，随便看看吧。",
+  "This isn't available in the demo. Create an account to use it.": "演示账号无法使用此功能。创建账号后即可使用。",
 };

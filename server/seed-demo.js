@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { databasePath, openDatabase } from "./data.js";
 import { savePhoto, setupPhotos } from "./photos.js";
 
-const personas = [
+export const personas = [
   { location: "Cambridge, MA", skill: "Intermediate", bio: "Weekend golfer who walks 9 at Fresh Pond most Saturdays. Working on my short game and always up for an early tee time.", base: [44, 92] },
   { location: "Somerville, MA", skill: "Beginner", bio: "Picked up golf last spring. Slow but steady, happy to play with anyone patient. Coffee after the round is on me.", base: [53, 108] },
   { location: "Brookline, MA", skill: "Advanced", bio: "Former college player, now chasing a single-digit handicap again. Love a fast pace and a friendly match.", base: [38, 79] },
@@ -15,7 +15,7 @@ const personas = [
 ];
 const w = (club, brand, model) => ({ club, brand, model });
 const wedge = (loft, brand, model) => ({ loft, brand, model });
-const bags = [
+export const bags = [
   { woods: [w("Driver", "TaylorMade", "Qi10"), w("3W", "TaylorMade", "Qi10")], hybrids: [w("4H", "TaylorMade", "Qi10 Rescue")],
     irons: { clubs: ["5", "6", "7", "8", "9", "PW"], brand: "Titleist", model: "T200" },
     wedges: [wedge(50, "Titleist", "Vokey SM10"), wedge(54, "Titleist", "Vokey SM10"), wedge(58, "Titleist", "Vokey SM10")],

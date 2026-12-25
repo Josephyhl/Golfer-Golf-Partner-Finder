@@ -3,9 +3,10 @@ import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { API, emptyBag, HOLES, scoreSummary, teeStamp } from "../shared/contracts.js";
 import { clearSession, encodePassword, newSession, sessionUser, verifyPassword } from "./auth.js";
-import { blockedBetween, hiddenSql, isHidden, setupBlocks } from "./blocks.js";
+import { blockedBetween, hiddenSql, isHidden, sameWorld, setupBlocks } from "./blocks.js";
 import { createCourseFinder, createRegionFinder, MAX_RADIUS_KM } from "./courses.js";
 import { databasePath, defaultDbPath as dbPath, openDatabase } from "./data.js";
+import { createDemoWorld, isDemoVisitor, notInDemo, removeOldWorlds, setupDemo } from "./demo.js";
 import { getThread, listConversations, messageInput, roundSummary, sendMessage, sendNotice, setupMessages, unreadCount } from "./messages.js";
 import { deletePhoto, photoUrl, photoVersion, readPhoto, savePhoto, sendPhoto, setupPhotos } from "./photos.js";
 import { blockedList, blockGolfer, deleteAccount, fileReport, reportInput, setupReports, unblockGolfer } from "./safety.js";
@@ -171,6 +172,11 @@ function homeFor(db, user, now) {
   profile.email = db.prepare("SELECT email FROM users WHERE id = ?").get(user).email;
   // Golfers you blocked, for Settings.
   profile.blocked = blockedList(db, user);
+  // A demo account (see demo.js): the page says so and hides what it can't do.
+  if (isDemoVisitor(db, user)) {
+    profile.demo = true;
+    profile.email = null;
+  }
   return { posts, profile, scores: summarizeScores(roundsOf(db, user)), played: playedRounds(db, user, now) };
 }
 
@@ -290,6 +296,8 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
   setupMessages(db);
   setupBlocks(db);
   setupReports(db);
+  setupDemo(db);
+  removeOldWorlds(db, clock().getTime());
   const findCourses = createCourseFinder(db, courseSource);
   const findRegion = createRegionFinder(db, regionSource);
   const throttle = createAuthThrottle();
@@ -339,6 +347,12 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
         respond(res, registering ? 201 : 200, home(accountId), newSession(db, req, accountId, secure));
         return;
       }
+      if (path === API.demo && req.method === "POST") {
+        throttle(clientIp(req));
+        const visitor = createDemoWorld(db, clock());
+        respond(res, 201, home(visitor), newSession(db, req, visitor, secure));
+        return;
+      }
       if (path === API.logout && req.method === "POST") {
         respond(res, 200, home(null), clearSession(db, req, secure));
         return;
@@ -379,7 +393,7 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
         // A golfer who blocked you is hidden; one you blocked stays visible so you can unblock.
         const blockedByYou = db.prepare("SELECT 1 FROM blocks WHERE blocker = ? AND blocked = ?").get(user, id) !== undefined;
         const blockedYou = db.prepare("SELECT 1 FROM blocks WHERE blocker = ? AND blocked = ?").get(id, user) !== undefined;
-        if (!golfer || deleted || suspended || blockedYou) throw new HttpError(404, "This golfer could not be found.");
+        if (!golfer || deleted || suspended || blockedYou || !sameWorld(db, user, id)) throw new HttpError(404, "This golfer could not be found.");
         golfer.blockedByYou = blockedByYou;
         const { recentRounds, averages, total } = summarizeScores(roundsOf(db, golfer.id));
         respond(res, 200, { golfer, scores: { recentRounds, averages, total } });
@@ -399,6 +413,7 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
         return;
       }
       if (path === API.password && req.method === "PUT") {
+        notInDemo(db, user);
         // Rate-limited like sign-in, since it checks a password.
         throttle(clientIp(req));
         const { current, password } = passwordChange(await readJson(req));
@@ -411,6 +426,7 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
         return;
       }
       if (path === API.account && req.method === "DELETE") {
+        notInDemo(db, user);
         // Rate-limited like sign-in, since it checks a password.
         throttle(clientIp(req));
         const { password } = await readJson(req);
@@ -424,12 +440,14 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
       }
       const blockPath = /^\/api\/golfers\/(\d+)\/block$/.exec(path);
       if (blockPath && (req.method === "PUT" || req.method === "DELETE")) {
+        if (!sameWorld(db, user, Number(blockPath[1]))) throw new HttpError(404, "This golfer could not be found.");
         if (req.method === "PUT") blockGolfer(db, user, Number(blockPath[1]), now);
         else unblockGolfer(db, user, Number(blockPath[1]));
         respond(res, 200, home(user));
         return;
       }
       if (path === API.reports && req.method === "POST") {
+        notInDemo(db, user);
         const id = fileReport(db, user, reportInput(await readJson(req)));
         console.log("New report #" + id + ". Review it with: npm run admin -- show " + id);
         respond(res, 201, { report: id });

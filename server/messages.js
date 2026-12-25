@@ -1,5 +1,5 @@
 import { dateKey } from "../shared/contracts.js";
-import { blockedBetween, hiddenSql, isHidden } from "./blocks.js";
+import { blockedBetween, hiddenSql, isHidden, sameWorld } from "./blocks.js";
 import { photoUrl, photoVersion } from "./photos.js";
 import { HttpError } from "./validation.js";
 
@@ -43,10 +43,11 @@ function golferCard(db, id) {
   return { ...golfer, deleted: Boolean(golfer.deleted), avatar: photoUrl(id, "avatar", golfer.avatar) };
 }
 
-// Blocked (either way), suspended and deleted golfers can't be messaged.
+// Blocked (either way), suspended and deleted golfers can't be messaged, nor golfers in another demo world.
 function reachable(db, user, other) {
   const golfer = db.prepare("SELECT suspended, deleted FROM users WHERE id = ?").get(other);
-  return Boolean(golfer) && !golfer.suspended && !golfer.deleted && !blockedBetween(db, user, other);
+  return Boolean(golfer) && !golfer.suspended && !golfer.deleted && !blockedBetween(db, user, other) &&
+    sameWorld(db, user, other);
 }
 
 // True when `user` may send to `other`: they have never written, or the other has replied.
