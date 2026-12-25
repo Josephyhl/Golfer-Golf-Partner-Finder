@@ -13,8 +13,9 @@ const assets = new Map([
   ["/style.css", ["../client/style.css", "text/css; charset=utf-8"]],
   ["/course.webp", ["../client/course.webp", "image/webp"]],
   ["/shared/contracts.js", ["../shared/contracts.js", "text/javascript; charset=utf-8"]],
-  ["/vendor/leaflet.js", ["../node_modules/leaflet/dist/leaflet-src.esm.js", "text/javascript; charset=utf-8"]],
-  ["/vendor/leaflet.css", ["../node_modules/leaflet/dist/leaflet.css", "text/css; charset=utf-8"]],
+  ["/vendor/maplibre-gl.mjs", ["../node_modules/maplibre-gl/dist/maplibre-gl.mjs", "text/javascript; charset=utf-8"]],
+  ["/vendor/maplibre-gl-worker.mjs", ["../node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs", "text/javascript; charset=utf-8"]],
+  ["/vendor/maplibre-gl.css", ["../node_modules/maplibre-gl/dist/maplibre-gl.css", "text/css; charset=utf-8"]],
 ]);
 const dbPath = fileURLToPath(new URL("./data/fairway.sqlite", import.meta.url));
 
@@ -125,7 +126,7 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
   const throttle = createAuthThrottle();
   const server = createServer({ requestTimeout: 15_000 }, async (req, res) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Content-Security-Policy", "default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+    res.setHeader("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://tiles.openfreemap.org; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
     try {
       const url = new URL(req.url, "http://localhost");
       const path = url.pathname;

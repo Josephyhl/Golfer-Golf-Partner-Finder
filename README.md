@@ -49,7 +49,7 @@ Done:
   session tokens in an HttpOnly cookie, 7-day sessions, sign-in rate limiting.
 - Rounds feed: anyone can browse upcoming rounds; signed-in golfers can post a
   round (course, date, tee time in 15-minute steps from 5:00 AM to 8:00 PM,
-  9/18 holes, 1–3 spots, note). The form shows a draggable map centered on the
+  9/18 holes, 1–3 spots, note). The form shows a draggable, minimal map centered on the
   golfer's location (Boston if location is blocked) with pins for nearby golf
   courses; tapping a pin fills in the course name.
 - Joining: join and leave a round; capacity is enforced in a transaction.
@@ -74,15 +74,18 @@ Not done yet:
 
 ## Map and course data
 
-The map uses Leaflet (installed with `npm ci`) and OpenStreetMap tiles. Nearby
+The map uses MapLibre GL (installed with `npm ci` and served from
+`/vendor/`) with OpenFreeMap's free vector tiles. The client recolors the
+Positron style toward a soft, Apple Maps–like look and hides buildings, small
+roads and minor labels. Nearby
 courses come from OpenStreetMap through the public Overpass API and are served
 by `/api/courses` to signed-in users. The server splits the map into 0.5° cells,
 fetches a cell the first time someone looks there, stores it in SQLite and
 refreshes it monthly; only the cell's bounds are sent out, never the golfer's
 position. Greater Boston is bundled in `server/courses-seed.json` (© OpenStreetMap
 contributors, ODbL), so it works even when Overpass is down, which is common.
-Both public services have usage limits; a busy site should switch to a paid tile
-and course data provider.
+Overpass has usage limits; a busy site should switch to a paid course data
+provider.
 
 ## Running on a server
 

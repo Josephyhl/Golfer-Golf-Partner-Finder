@@ -1,1 +1,1 @@
-{"name":"@fairway-club/client","version":"0.1.0","private":true,"type":"module","dependencies":{"leaflet":"1.9.4"}}
+{"name":"@fairway-club/client","version":"0.1.0","private":true,"type":"module","dependencies":{"maplibre-gl":"6.23.1"}}

@@ -1,5 +1,5 @@
 import { API, dateKey, HOLES, TEE_TIMES } from "./shared/contracts.js";
-import * as L from "./vendor/leaflet.js";
+import * as maplibregl from "./vendor/maplibre-gl.mjs";
 
 const formatDate = (date, options) => new Intl.DateTimeFormat("en-US", {
   ...options, timeZone: "UTC",
@@ -328,23 +328,74 @@ setupDialog("score", "add-score", (fields) => {
 }, (data) => save(API.scores, "POST",
   { ...data, holes: Number(data.holes), strokes: Number(data.strokes) }, "Score logged."));
 
-const BOSTON = [42.3601, -71.0589];
-const pinIcon = (selected) => L.divIcon({
-  className: "course-pin" + (selected ? " selected" : ""), html: "<span></span>", iconSize: [28, 28], iconAnchor: [14, 28],
-});
-const courseMap = { map: null, layer: null, markers: new Map(), selected: null, loadedAt: null, located: false };
+const BOSTON = { lng: -71.0589, lat: 42.3601 };
+const STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
+const courseMap = { map: null, markers: new Map(), selected: null, loadedAt: null, located: false, ready: null };
+
+// Recolors the minimal Positron style toward a soft, Apple Maps–like palette and hides extra detail.
+function simplifyStyle(style) {
+  const colors = {
+    background: { "background-color": "#f3f2ee" },
+    water: { "fill-color": "#aad3ef" },
+    waterway: { "line-color": "#aad3ef" },
+    park: { "fill-color": "#d3eac8", "fill-opacity": 1 },
+    landcover_wood: { "fill-color": "#d3eac8", "fill-opacity": 0.7 },
+    "aeroway-area": { "fill-color": "#e7e5e1" },
+    highway_minor: { "line-color": "#ffffff" },
+    highway_major_casing: { "line-color": "#e2ded6" },
+    highway_major_inner: { "line-color": "#ffffff" },
+    highway_major_subtle: { "line-color": "#ffffff" },
+    highway_motorway_casing: { "line-color": "#efcf7a" },
+    highway_motorway_inner: { "line-color": "#fde7a6" },
+    highway_motorway_subtle: { "line-color": "#fde7a6" },
+    highway_motorway_bridge_casing: { "line-color": "#efcf7a" },
+    highway_motorway_bridge_inner: { "line-color": "#fde7a6" },
+  };
+  const hidden = /^(building|landuse_residential|highway_path|railway|road_pier|road_area_pier|boundary_3|boundary_disputed|highway-name-path|highway-name-minor|highway-shield|road_shield|waterway_line_label|label_other|label_village|tunnel_)/;
+  style.layers = style.layers.flatMap((layer) => {
+    if (layer.type === "raster" || hidden.test(layer.id)) return [];
+    if (colors[layer.id]) layer.paint = { ...layer.paint, ...colors[layer.id] };
+    if (layer.id !== "park") return [layer];
+    return [layer, {
+      id: "golf_course", type: "fill", source: "openmaptiles", "source-layer": "landcover",
+      filter: ["==", ["get", "subclass"], "golf_course"], paint: { "fill-color": "#bfe3ad" },
+    }];
+  });
+  delete style.sources.ne2_shaded;
+  return style;
+}
 
 function setMapStatus(message) {
   get("map-status").textContent = message;
 }
 
 function selectCourse(name) {
-  const { markers } = courseMap;
-  markers.get(courseMap.selected)?.setIcon(pinIcon(false));
+  courseMap.markers.get(courseMap.selected)?.getElement().classList.remove("selected");
   courseMap.selected = name;
-  markers.get(name)?.setIcon(pinIcon(true));
-  get("post-form").elements.course.value = name;
-  setMapStatus("Selected " + name + ".");
+  courseMap.markers.get(name)?.getElement().classList.add("selected");
+  if (name) {
+    get("post-form").elements.course.value = name;
+    setMapStatus("Selected " + name + ".");
+  }
+}
+
+function coursePin(name) {
+  const pin = document.createElement("button");
+  pin.type = "button";
+  pin.className = "course-pin";
+  pin.setAttribute("aria-label", "Choose " + name);
+  const dot = document.createElement("span");
+  dot.className = "pin-dot";
+  dot.textContent = "⛳";
+  const label = document.createElement("span");
+  label.className = "pin-label";
+  label.textContent = name;
+  pin.append(dot, label);
+  pin.addEventListener("click", (event) => {
+    event.stopPropagation();
+    selectCourse(name);
+  });
+  return pin;
 }
 
 async function loadCourses() {
@@ -356,11 +407,8 @@ async function loadCourses() {
     const { courses } = await request(API.courses + "?lat=" + center.lat.toFixed(4) + "&lng=" + center.lng.toFixed(4));
     for (const course of courses) {
       if (courseMap.markers.has(course.name)) continue;
-      const marker = L.marker([course.lat, course.lng], {
-        icon: pinIcon(course.name === courseMap.selected), title: course.name, alt: course.name,
-      }).bindTooltip(course.name, { direction: "top", offset: [0, -26] });
-      marker.on("click", () => selectCourse(course.name));
-      marker.addTo(courseMap.layer);
+      const marker = new maplibregl.Marker({ element: coursePin(course.name), anchor: "center" })
+        .setLngLat([course.lng, course.lat]).addTo(courseMap.map);
       courseMap.markers.set(course.name, marker);
     }
     setMapStatus(courses.length ? "Tap a pin to choose that course. Drag the map to see more."
@@ -371,39 +419,58 @@ async function loadCourses() {
   }
 }
 
-function openCourseMap() {
-  if (!courseMap.map) {
-    courseMap.map = L.map("course-map").setView(BOSTON, 11);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    }).addTo(courseMap.map);
-    courseMap.layer = L.layerGroup().addTo(courseMap.map);
-    courseMap.map.on("moveend", loadCourses);
+async function createMap() {
+  const response = await fetch(STYLE_URL);
+  if (!response.ok) throw new Error("Map style unavailable");
+  const map = new maplibregl.Map({
+    container: "course-map", style: simplifyStyle(await response.json()), center: BOSTON, zoom: 10,
+    attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false, touchPitch: false,
+  });
+  map.touchZoomRotate.disableRotation();
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+  map.on("moveend", loadCourses);
+  courseMap.map = map;
+  await new Promise((resolve) => map.once("load", resolve));
+  // Start with the credits collapsed behind the ⓘ button.
+  map.getContainer().querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
+}
+
+async function openCourseMap() {
+  selectCourse(null);
+  courseMap.ready ??= createMap().catch((error) => {
+    courseMap.ready = null;
+    throw error;
+  });
+  try {
+    await courseMap.ready;
+  } catch {
+    setMapStatus("The map could not load. Type the course name instead.");
+    return;
   }
-  courseMap.markers.get(courseMap.selected)?.setIcon(pinIcon(false));
-  courseMap.selected = null;
-  requestAnimationFrame(() => courseMap.map.invalidateSize());
+  courseMap.map.resize();
   if (courseMap.located) {
     void loadCourses();
     return;
   }
   setMapStatus("Finding your location…");
   if (!navigator.geolocation) {
+    courseMap.located = true;
     void loadCourses();
     return;
   }
   navigator.geolocation.getCurrentPosition(({ coords }) => {
     courseMap.located = true;
-    const here = [coords.latitude, coords.longitude];
-    L.circleMarker(here, { radius: 7, weight: 3, color: "#ffffff", fillColor: "#2f6fd6", fillOpacity: 1 })
-      .bindTooltip("You are here").addTo(courseMap.map);
-    courseMap.map.setView(here, 11);
+    const here = [coords.longitude, coords.latitude];
+    const dot = document.createElement("div");
+    dot.className = "you-dot";
+    dot.title = "You are here";
+    new maplibregl.Marker({ element: dot }).setLngLat(here).addTo(courseMap.map);
+    courseMap.map.jumpTo({ center: here, zoom: 11 });
     void loadCourses();
   }, () => {
     courseMap.located = true;
     void loadCourses().then(() => {
-      if (!courseMap.markers.size) return;
-      setMapStatus("Showing Boston. Allow location access to center the map on you.");
+      if (courseMap.markers.size) setMapStatus("Showing Boston. Allow location access to center the map on you.");
     });
   }, { timeout: 8000, maximumAge: 10 * 60 * 1000 });
 }

@@ -5,12 +5,19 @@
 
 [hidden]{display:none!important}
 .course-map-wrap{display:grid;gap:6px}
-.course-map{height:240px;border:1px solid #becfc2;border-radius:10px;z-index:0}
 .map-status{margin:0;font-size:.84rem;min-height:1.3em}
-.course-pin{background:none;border:0}
-.course-pin span{display:block;width:22px;height:22px;margin:0 auto;background:var(--green);border:3px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 2px 6px #0005}
-.course-pin.selected span{background:#d9822b;width:26px;height:26px}
-.course-pin:focus-visible{outline:3px solid #638b3c;outline-offset:2px}
+.course-map{height:260px;border:1px solid #e3e6e3;border-radius:14px;z-index:0;background:#f3f2ee;overflow:hidden}
+.course-map .maplibregl-ctrl-group{border-radius:10px;box-shadow:0 1px 6px #0002;overflow:hidden}
+.course-map .maplibregl-ctrl-attrib{font-size:10px}
+.course-pin{display:grid;place-items:center;width:26px;height:26px;padding:0;border:0;background:none;cursor:pointer}
+.course-pin .pin-dot{display:grid;place-items:center;width:24px;height:24px;background:#34a853;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 4px #0004;font-size:11px;line-height:1;transition:transform .12s}
+.course-pin .pin-label{position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);white-space:nowrap;background:#fff;color:#1c1c1e;font-size:.75rem;font-weight:650;padding:3px 7px;border-radius:7px;box-shadow:0 2px 8px #0003;pointer-events:none;opacity:0;transition:opacity .12s}
+.course-pin:hover,.course-pin:focus-visible,.course-pin.selected{z-index:2}
+.course-pin:hover .pin-dot{transform:scale(1.12)}
+.course-pin:hover .pin-label,.course-pin:focus-visible .pin-label,.course-pin.selected .pin-label{opacity:1}
+.course-pin.selected .pin-dot{background:#ff9f0a;transform:scale(1.3);box-shadow:0 3px 10px #0005}
+.you-dot{width:16px;height:16px;border-radius:50%;background:#0a84ff;border:3px solid #fff;box-shadow:0 0 0 6px #0a84ff33,0 1px 4px #0004}
+.course-pin:focus-visible{outline:3px solid #638b3c;outline-offset:2px;border-radius:50%}
 .header-actions{display:flex;gap:8px;align-items:center}
 #guest-profile p{margin-top:0}
 .form-error{margin:0;color:#a02821}
