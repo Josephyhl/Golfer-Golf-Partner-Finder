@@ -1,5 +1,7 @@
 # Golfer
 
+[![CI](https://github.com/Josephyhl/Golfer-Golf-Partner-Finder/actions/workflows/ci.yml/badge.svg)](https://github.com/Josephyhl/Golfer-Golf-Partner-Finder/actions/workflows/ci.yml)
+
 **Find people to play golf with near you.** Golfer puts the golf courses around you on a map, shows the rounds other
 golfers have posted with open spots, and lets you join one, message the host, and log your score after you play.
 
@@ -55,7 +57,8 @@ Plain Node.js and browser JavaScript, with almost no dependencies (MapLibre GL i
 - **Time zones:** tee times are Eastern time. A round counts as played the moment its tee time passes,
   whatever time zone the server or browser is in.
 - **Tests:** end-to-end tests (`node --test`) start the real server on a temporary database and cover
-  accounts, rounds, messages, scores, blocking, reports and account deletion.
+  accounts, rounds, messages, scores, blocking, reports, account deletion and the demo. GitHub Actions
+  runs them on every push and pull request (`.github/workflows/ci.yml`).
 
 ## Getting started
 
@@ -251,6 +254,13 @@ Golfer runs on Fly.io at https://golfer-partner-finder.fly.dev (`fly.toml`, `Doc
 in `iad` with SQLite on a 1 GB volume at `/data` (daily snapshots, kept 5 days). The machine stops when
 idle and starts on the next visit. Deploy changes with `fly deploy`; review reports with
 `fly ssh console -C "npm run admin -- reports"`.
+
+A push to `main` deploys by itself after the tests pass, once GitHub has a deploy key for the app
+(until then the deploy step is skipped). Save one with:
+
+```bash
+fly tokens create deploy -x 8760h | gh secret set FLY_API_TOKEN
+```
 
 Elsewhere:
 
