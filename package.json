@@ -1,0 +1,13 @@
+{
+  "name": "fairway-club",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24.7.0" },
+  "workspaces": ["client", "server", "shared"],
+  "scripts": {
+    "dev": "node --watch server/index.js",
+    "start": "node server/index.js",
+    "test": "node --test server/*.test.js"
+  }
+}

@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Find nearby golf rounds and track your own scores with Fairway Club.">
+<title>Fairway Club · Boston Golf</title>
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header class="top"><div class="shell top-inner">
+  <a class="brand" href="#home"><span class="brand-mark" aria-hidden="true">⚑</span> Fairway Club</a>
+  <nav aria-label="Main navigation"><a id="discover-link" href="#rounds" aria-current="page">Discover</a><a id="profile-link" href="#profile">My profile</a></nav>
+  <div class="header-actions">
+    <button type="button" class="primary" id="new-post">+ Post a round</button>
+    <div class="account-wrap">
+      <button type="button" class="account-button" id="account" aria-label="Sign in" aria-haspopup="menu" aria-expanded="false">
+        <svg id="account-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>
+        <span id="account-initials" aria-hidden="true" hidden></span>
+      </button>
+      <div class="settings-menu" id="settings-menu" role="menu" aria-labelledby="settings-title" hidden>
+        <p class="settings-title" id="settings-title">Settings</p>
+        <p class="settings-user" id="settings-name"></p>
+        <a role="menuitem" href="#profile" id="settings-profile">My profile</a>
+        <button type="button" role="menuitem" id="settings-edit">Edit profile</button>
+        <button type="button" role="menuitem" class="danger" id="sign-out">Sign out</button>
+      </div>
+    </div>
+  </div>
+</div></header>
+<main class="shell" id="home" aria-labelledby="title">
+  <section class="hero" aria-labelledby="title">
+    <div><p class="location">● &nbsp; GREATER BOSTON, MA</p>
+    <h1 id="title">Find your<br>next foursome.</h1>
+    <p>Discover local tee times and find golfers to play with.</p>
+    <a class="hero-button" href="#rounds">Explore nearby rounds</a></div>
+  </section>
+  <section id="rounds" aria-labelledby="round-title">
+    <div class="section-head"><div><h2 id="round-title">Nearby rounds</h2><p>Find an open spot around Greater Boston.</p></div><button type="button" class="secondary" id="refresh-posts">Refresh</button></div>
+    <div class="filters">
+      <label>Holes<select id="hole-filter"><option value="">Any holes</option><option value="9">9 holes</option><option value="18">18 holes</option></select></label>
+    </div>
+    <p class="result-count" id="result-count" aria-live="polite"></p>
+    <div class="posts" id="posts"></div>
+  </section>
+</main>
+<main class="shell" id="profile" aria-labelledby="profile-title" hidden>
+    <div class="section-head"><div><h1 id="profile-title">My profile</h1><p>Your golf info and scores.</p></div></div>
+    <section class="card" id="guest-profile" hidden>
+      <p>Sign in to create your golfer profile and track your scores.</p>
+      <button type="button" class="primary" id="profile-signin">Sign in</button>
+    </section>
+    <section class="card profile-card" hidden>
+      <div class="profile-top"><span class="avatar" id="avatar" aria-hidden="true"></span><button type="button" class="secondary" id="edit-profile">Edit profile</button></div>
+      <h3 id="profile-name"></h3><p class="muted" id="profile-location"></p>
+      <p id="profile-bio"></p><div class="tags" id="profile-tags"></div>
+    </section>
+    <section class="card score-card" hidden>
+      <h3>Scoring averages</h3>
+      <div class="stats">
+        <div><span>9-hole average</span><strong id="avg-9">—</strong><small id="count-9"></small></div>
+        <div><span>18-hole average</span><strong id="avg-18">—</strong><small id="count-18"></small></div>
+      </div>
+      <div class="recent-title"><h3 id="recent-games-title">Recent games</h3><button type="button" class="text-button" id="add-score">+ Log a round</button></div>
+      <ul id="recent-games" aria-labelledby="recent-games-title"></ul>
+      <p class="muted" id="recent-games-empty" hidden>Log your first round to start tracking.</p>
+    </section>
+    <section class="card top-courses-card" id="top-courses" aria-labelledby="top-courses-title" hidden>
+      <h3 id="top-courses-title">Top 5 most played courses</h3>
+      <ol id="course-ranking"></ol>
+      <p class="muted" id="course-ranking-empty">Log a round to start your course ranking.</p>
+    </section>
+</main>
+<footer class="shell">Fairway Club <span>Greater Boston</span></footer>
+<template id="post-template">
+  <article class="card post">
+    <div class="date-tile"><span class="month"></span><strong class="day"></strong></div>
+    <div class="post-main">
+      <div class="post-top"><h3 class="course"></h3><span class="status"></span></div>
+      <p class="post-meta muted"></p><p class="post-note"></p><div class="tags post-tags"></div>
+      <div class="post-bottom"><div class="host"><span class="host-avatar" aria-hidden="true"></span><span class="host-name"></span></div><button type="button" class="secondary join"></button></div>
+    </div>
+  </article>
+</template>
+<dialog id="profile-dialog">
+  <form id="profile-form">
+    <div class="dialog-heading"><h2>Edit profile</h2><button type="button" class="close" aria-label="Close">×</button></div>
+    <label>Display name<input name="name" required maxlength="45"></label>
+    <label>Location<input name="location" required maxlength="60"></label>
+    <label>Skill level<select name="skill"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></label>
+    <label>Bio<textarea name="bio" rows="3" maxlength="200"></textarea></label>
+    <p class="form-error" role="alert" hidden></p>
+    <button type="submit" class="primary">Save profile</button>
+  </form>
+</dialog>
+<dialog id="score-dialog">
+  <form id="score-form">
+    <div class="dialog-heading"><h2>Log a round</h2><button type="button" class="close" aria-label="Close">×</button></div>
+    <label>Course<input name="course" required maxlength="80"></label>
+    <label>Date played<input name="date" type="date" required></label>
+    <div class="form-row"><label>Holes<select name="holes"><option value="9">9 holes</option><option value="18">18 holes</option></select></label>
+      <label>Total strokes<input name="strokes" type="number" min="9" max="999" step="1" required></label></div>
+    <p class="form-error" role="alert" hidden></p>
+    <button type="submit" class="primary">Save score</button>
+  </form>
+</dialog>
+<dialog id="post-dialog">
+  <form id="post-form">
+    <div class="dialog-heading"><h2>Post a round</h2><button type="button" class="close" aria-label="Close">×</button></div>
+    <div class="course-map-wrap">
+      <div class="course-map" id="course-map" role="region" aria-label="Map of nearby golf courses"></div>
+      <p class="map-status muted" id="map-status" aria-live="polite"></p>
+    </div>
+    <label>Course<input name="course" required maxlength="80" placeholder="Pick a pin on the map or type a name"></label>
+    <div class="form-row"><label>Round date<input name="date" type="date" required></label><label>Tee time (Eastern)<select name="time" id="tee-time" required></select></label></div>
+    <div class="form-row"><label>Holes<select name="holes"><option value="9">9 holes</option><option value="18">18 holes</option></select></label>
+    <label>Open spots<select name="spots"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label></div>
+    <label>Notes<textarea name="note" rows="3" maxlength="220" placeholder="Who would enjoy joining this round?"></textarea></label>
+    <p class="form-error" role="alert" hidden></p>
+    <button type="submit" class="primary">Publish round</button>
+  </form>
+</dialog>
+<dialog id="auth-dialog">
+  <form id="auth-form">
+    <div class="dialog-heading"><h2 id="auth-title">Sign in</h2><button type="button" class="close" aria-label="Close">×</button></div>
+    <label id="register-name" hidden>Display name<input name="name" maxlength="45" autocomplete="nickname"></label>
+    <label>Email<input name="email" type="email" maxlength="254" autocomplete="email" required></label>
+    <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+    <p class="form-error" role="alert" hidden></p>
+    <button type="submit" class="primary" id="auth-submit">Sign in</button>
+    <button type="button" class="text-button" id="auth-mode">Create an account</button>
+  </form>
+</dialog>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>

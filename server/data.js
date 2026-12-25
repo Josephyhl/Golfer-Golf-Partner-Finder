@@ -1,0 +1,40 @@
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+export function openDatabase(path) {
+  if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  const db = new DatabaseSync(path, { timeout: 5000 });
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, password TEXT NOT NULL,
+      name TEXT NOT NULL, location TEXT NOT NULL DEFAULT 'Boston, MA',
+      skill TEXT NOT NULL DEFAULT 'Beginner', style TEXT NOT NULL DEFAULT '',
+      bio TEXT NOT NULL DEFAULT ''
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS sessions (
+      token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires INTEGER NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS posts (
+      id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
+      course TEXT NOT NULL, town TEXT NOT NULL, distance INTEGER NOT NULL,
+      date TEXT NOT NULL, time TEXT NOT NULL, holes INTEGER NOT NULL CHECK(holes IN (9, 18)),
+      style TEXT NOT NULL, spots INTEGER NOT NULL CHECK(spots BETWEEN 1 AND 3), note TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS memberships (
+      post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      PRIMARY KEY(post_id, user_id)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS scores (
+      id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      course TEXT NOT NULL, date TEXT NOT NULL, holes INTEGER NOT NULL CHECK(holes IN (9, 18)),
+      strokes INTEGER NOT NULL CHECK(strokes BETWEEN holes AND 999)
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS scores_user_date ON scores(user_id, date DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS posts_date_time ON posts(date, time);
+  `);
+  return db;
+}

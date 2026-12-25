@@ -1,0 +1,231 @@
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { API, dateKey, HOLES, scoreSummary } from "../shared/contracts.js";
+import { clearSession, encodePassword, newSession, sessionUser, verifyPassword } from "./auth.js";
+import { createCourseFinder } from "./courses.js";
+import { openDatabase } from "./data.js";
+import { credentials, HttpError, postInput, profileInput, scoreInput } from "./validation.js";
+
+const assets = new Map([
+  ["/", ["../client/index.html", "text/html; charset=utf-8"]],
+  ["/app.js", ["../client/app.js", "text/javascript; charset=utf-8"]],
+  ["/style.css", ["../client/style.css", "text/css; charset=utf-8"]],
+  ["/course.webp", ["../client/course.webp", "image/webp"]],
+  ["/shared/contracts.js", ["../shared/contracts.js", "text/javascript; charset=utf-8"]],
+  ["/vendor/leaflet.js", ["../node_modules/leaflet/dist/leaflet-src.esm.js", "text/javascript; charset=utf-8"]],
+  ["/vendor/leaflet.css", ["../node_modules/leaflet/dist/leaflet.css", "text/css; charset=utf-8"]],
+]);
+const dbPath = fileURLToPath(new URL("./data/fairway.sqlite", import.meta.url));
+
+function respond(res, status, body, cookie) {
+  res.statusCode = status;
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+  if (cookie) res.setHeader("Set-Cookie", cookie);
+  res.end(JSON.stringify(body));
+}
+
+async function readJson(req) {
+  if (!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] ?? "")) {
+    throw new HttpError(415, "Send JSON for this request.");
+  }
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size <= 8192) chunks.push(chunk);
+  }
+  if (size > 8192) throw new HttpError(413, "Request body is too large.");
+  try {
+    const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    if (body && typeof body === "object" && !Array.isArray(body)) return body;
+  } catch {
+    // Invalid JSON and non-object JSON return the same error.
+  }
+  throw new HttpError(400, "Send a valid JSON object.");
+}
+
+function getHome(db, user) {
+  const posts = db.prepare(`
+    SELECT p.id, p.course, p.date, p.time, p.holes, p.note, u.name AS host,
+           p.user_id = ? AS own, p.spots - COUNT(m.user_id) AS available,
+           EXISTS(SELECT 1 FROM memberships WHERE post_id = p.id AND user_id = ?) AS joined
+    FROM posts p JOIN users u ON u.id = p.user_id
+    LEFT JOIN memberships m ON m.post_id = p.id
+    WHERE p.date >= ? GROUP BY p.id ORDER BY p.date, p.time, p.id
+  `).all(user ?? 0, user ?? 0, dateKey());
+  if (!user) return { posts, profile: null, scores: null };
+  const profile = db.prepare("SELECT name, location, skill, bio FROM users WHERE id = ?").get(user);
+  const rounds = db.prepare("SELECT course, date, holes, strokes FROM scores WHERE user_id = ? ORDER BY date DESC, id DESC").all(user);
+  const averages = Object.fromEntries(HOLES.map((holes) => [holes, scoreSummary(rounds, holes)]));
+  const courseCounts = new Map();
+  for (const { course, holes, strokes } of rounds) {
+    const key = course.toLowerCase();
+    const entry = courseCounts.get(key) ?? { course, count: 0, best: { holes, strokes } };
+    entry.count += 1;
+    if (strokes < entry.best.strokes) entry.best = { holes, strokes };
+    courseCounts.set(key, entry);
+  }
+  const topCourses = [...courseCounts.values()].sort((a, b) => b.count - a.count).slice(0, 5);
+  const recentRounds = rounds.slice(0, 5);
+  return { posts, profile, scores: { recent: recentRounds[0] ?? null, recentRounds, averages, topCourses } };
+}
+
+function changeMembership(db, postId, user, join) {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const post = db.prepare("SELECT user_id, date, spots FROM posts WHERE id = ?").get(postId);
+    if (!post || post.date < dateKey()) throw new HttpError(404, "This round is no longer available.");
+    if (post.user_id === user) throw new HttpError(400, "You already host this round.");
+    if (join) {
+      const result = db.prepare(`
+        INSERT INTO memberships (post_id, user_id)
+        SELECT ?, ? WHERE (SELECT COUNT(*) FROM memberships WHERE post_id = ?) < ?
+        ON CONFLICT DO NOTHING
+      `).run(postId, user, postId, post.spots);
+      if (!result.changes && !db.prepare("SELECT 1 FROM memberships WHERE post_id = ? AND user_id = ?").get(postId, user)) {
+        throw new HttpError(409, "This round is full.");
+      }
+    } else {
+      db.prepare("DELETE FROM memberships WHERE post_id = ? AND user_id = ?").run(postId, user);
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+function createAuthThrottle() {
+  const attempts = new Map();
+  const windowMs = 60_000;
+  let pruneAfter = 0;
+  return (address) => {
+    const now = Date.now();
+    if (now >= pruneAfter) {
+      for (const [key, entry] of attempts) {
+        if (entry.expires <= now) attempts.delete(key);
+      }
+      pruneAfter = now + windowMs;
+    }
+    const entry = attempts.get(address) ?? { count: 0, expires: 0 };
+    if (entry.expires <= now) {
+      entry.count = 0;
+      entry.expires = now + windowMs;
+      attempts.set(address, entry);
+    }
+    if (++entry.count > 12) throw new HttpError(429, "Too many sign-in attempts. Try again in a minute.");
+  };
+}
+
+export function createApp({ database = dbPath, origin, secure = false, courseSource } = {}) {
+  const db = openDatabase(database);
+  const findCourses = createCourseFinder(db, courseSource);
+  const throttle = createAuthThrottle();
+  const server = createServer({ requestTimeout: 15_000 }, async (req, res) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Security-Policy", "default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+    try {
+      const url = new URL(req.url, "http://localhost");
+      const path = url.pathname;
+      const asset = assets.get(path);
+      if (asset && (req.method === "GET" || req.method === "HEAD")) {
+        const content = await readFile(new URL(asset[0], import.meta.url));
+        res.setHeader("Content-Type", asset[1]);
+        res.end(req.method === "GET" ? content : undefined);
+        return;
+      }
+      const user = sessionUser(db, req, secure);
+      if (path === API.home && req.method === "GET") {
+        respond(res, 200, getHome(db, user));
+        return;
+      }
+      if (!path.startsWith("/api/")) throw new HttpError(404, "Page not found.");
+      const expectedOrigin = origin ?? ("http://" + req.headers.host);
+      if (req.headers["sec-fetch-site"] === "cross-site" ||
+          (req.headers.origin && req.headers.origin !== expectedOrigin)) {
+        throw new HttpError(403, "Request origin is not allowed.");
+      }
+      if (req.method === "POST" && [API.register, API.login].includes(path)) {
+        throttle(req.socket.remoteAddress);
+        const registering = path === API.register;
+        const { email, password, name } = credentials(await readJson(req), registering);
+        let accountId;
+        if (registering) {
+          const hash = await encodePassword(password);
+          const account = db.prepare("INSERT INTO users (email, password, name) VALUES (?, ?, ?) ON CONFLICT(email) DO NOTHING RETURNING id")
+            .get(email, hash, name);
+          if (!account) throw new HttpError(409, "An account already uses this email.");
+          accountId = account.id;
+        } else {
+          const account = db.prepare("SELECT id, password FROM users WHERE email = ?").get(email);
+          if (!await verifyPassword(password, account?.password)) throw new HttpError(401, "Email or password is incorrect.");
+          accountId = account.id;
+        }
+        respond(res, registering ? 201 : 200, getHome(db, accountId), newSession(db, req, accountId, secure));
+        return;
+      }
+      if (path === API.logout && req.method === "POST") {
+        respond(res, 200, getHome(db, null), clearSession(db, req, secure));
+        return;
+      }
+      if (!user) throw new HttpError(401, "Sign in to continue.");
+
+      if (path === API.courses && req.method === "GET") {
+        const lat = Number(url.searchParams.get("lat"));
+        const lng = Number(url.searchParams.get("lng"));
+        if (!url.searchParams.get("lat") || !url.searchParams.get("lng") ||
+            !(Math.abs(lat) <= 90) || !(Math.abs(lng) <= 180)) {
+          throw new HttpError(400, "Check the map location.");
+        }
+        respond(res, 200, { courses: await findCourses(lat, lng) });
+        return;
+      }
+
+      let status = 200;
+      const membership = /^\/api\/posts\/(\d+)\/membership$/.exec(path);
+      if (path === API.profile && req.method === "PUT") {
+        const p = profileInput(await readJson(req));
+        db.prepare("UPDATE users SET name = ?, location = ?, skill = ?, bio = ? WHERE id = ?")
+          .run(p.name, p.location, p.skill, p.bio, user);
+      } else if (path === API.posts && req.method === "POST") {
+        const p = postInput(await readJson(req));
+        // Existing databases require values for the legacy town, distance and style columns.
+        db.prepare(`INSERT INTO posts (user_id, course, town, distance, date, time, holes, style, spots, note)
+                    VALUES (?, ?, '', 0, ?, ?, ?, '', ?, ?)`)
+          .run(user, p.course, p.date, p.time, p.holes, p.spots, p.note);
+        status = 201;
+      } else if (path === API.scores && req.method === "POST") {
+        const s = scoreInput(await readJson(req));
+        db.prepare("INSERT INTO scores (user_id, course, date, holes, strokes) VALUES (?, ?, ?, ?, ?)")
+          .run(user, s.course, s.date, s.holes, s.strokes);
+        status = 201;
+      } else if (membership && ["PUT", "DELETE"].includes(req.method)) {
+        changeMembership(db, Number(membership[1]), user, req.method === "PUT");
+      } else {
+        throw new HttpError(404, "Endpoint not found.");
+      }
+      respond(res, status, getHome(db, user));
+    } catch (error) {
+      if (error instanceof HttpError) respond(res, error.status, { error: error.message });
+      else {
+        console.error(error);
+        respond(res, 500, { error: "Something went wrong. Try again." });
+      }
+    }
+  });
+  server.on("close", () => db.close());
+  return server;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const origin = process.env.APP_ORIGIN;
+  const secure = origin?.startsWith("https://") ?? false;
+  if (process.env.NODE_ENV === "production" && !secure) throw new Error("Set APP_ORIGIN to your HTTPS origin.");
+  const port = Number(process.env.PORT ?? 3000);
+  const host = process.env.HOST ?? "127.0.0.1";
+  createApp({ database: process.env.FAIRWAY_DB ?? dbPath, origin, secure }).listen(port, host, () => {
+    console.log("Fairway Club listening on " + (origin ?? ("http://" + host + ":" + port)));
+  });
+}
