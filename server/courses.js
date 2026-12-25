@@ -90,13 +90,37 @@ function overpass(query) {
   });
 }
 
-// Asks OpenStreetMap, through the public Overpass API, for named golf courses in one map cell.
+// A course's website as an https/http URL ("www.club.com" gets https://), or null.
+export function cleanWebsite(value) {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const text = value.trim().split(/[;\s]/)[0];
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(text) ? text : "https://" + text);
+    return ["https:", "http:"].includes(url.protocol) && url.hostname.includes(".") && url.href.length <= 300 ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+// The first phone number, if it looks like one.
+export function cleanPhone(value) {
+  const text = typeof value === "string" ? value.split(";")[0].trim() : "";
+  return /^\+?[0-9 ().-]{7,25}$/.test(text) ? text : null;
+}
+
+// OpenStreetMap opening_hours text ("Mo-Fr 07:00-dusk; Sa,Su 06:00-dusk"); the page formats it.
+const cleanHours = (value) => typeof value === "string" && value.trim() && value.length <= 200 ? value.trim() : null;
+
+// Asks OpenStreetMap, through the public Overpass API, for named golf courses in one map cell,
+// with the website, phone and opening hours when the course lists them.
 export async function overpassCourses({ south, west, north, east }) {
   const elements = await overpass('[out:json][timeout:25];nwr["leisure"="golf_course"]["name"](' +
     [south, west, north, east].join(",") + ");out center tags;");
-  return elements.map((element) => ({
-    id: element.type + "/" + element.id, name: element.tags?.name,
-    lat: element.lat ?? element.center?.lat, lng: element.lon ?? element.center?.lon,
+  return elements.map(({ type, id, tags = {}, lat, lon, center }) => ({
+    id: type + "/" + id, name: tags.name, lat: lat ?? center?.lat, lng: lon ?? center?.lon,
+    website: cleanWebsite(tags.website ?? tags["contact:website"] ?? tags.url),
+    phone: cleanPhone(tags.phone ?? tags["contact:phone"]),
+    hours: cleanHours(tags.opening_hours),
   }));
 }
 
@@ -141,6 +165,15 @@ export function createCourseFinder(db, source = overpassCourses) {
     ) STRICT;
     CREATE INDEX IF NOT EXISTS courses_lat_lng ON courses(lat, lng);
   `);
+  // Added later: website, phone and opening hours. Cells stored before then are looked up again
+  // (the old copy is used until that works), and seed cells are stored again from the new seed.
+  const columns = db.prepare("PRAGMA table_info(courses)").all().map(({ name }) => name);
+  if (!columns.includes("website")) {
+    db.exec(`ALTER TABLE courses ADD COLUMN website TEXT; ALTER TABLE courses ADD COLUMN phone TEXT;
+             ALTER TABLE courses ADD COLUMN hours TEXT; UPDATE course_cells SET fetched = 0;`);
+    const forget = db.prepare("DELETE FROM course_cells WHERE cell = ?");
+    for (const cell of Object.keys(seed.cells)) forget.run(cell);
+  }
   // Cells being looked up, each mapped to its shared lookup (true once stored).
   const pending = new Map();
 
@@ -148,11 +181,13 @@ export function createCourseFinder(db, source = overpassCourses) {
     db.exec("BEGIN");
     try {
       db.prepare("DELETE FROM courses WHERE cell = ?").run(cell);
-      const insert = db.prepare("INSERT OR REPLACE INTO courses VALUES (?, ?, ?, ?, ?)");
+      const insert = db.prepare(`INSERT OR REPLACE INTO courses (id, cell, name, lat, lng, website, phone, hours)
+                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
       for (const course of courses) {
         if (typeof course.id !== "string" || typeof course.name !== "string" || !course.name.trim() ||
             !Number.isFinite(course.lat) || !Number.isFinite(course.lng)) continue;
-        insert.run(course.id, cell, course.name.trim().slice(0, 80), course.lat, course.lng);
+        insert.run(course.id, cell, course.name.trim().slice(0, 80), course.lat, course.lng,
+          cleanWebsite(course.website), cleanPhone(course.phone), cleanHours(course.hours));
       }
       db.prepare("INSERT OR REPLACE INTO course_cells VALUES (?, ?)").run(cell, fetched);
       db.exec("COMMIT");
@@ -211,7 +246,8 @@ export function createCourseFinder(db, source = overpassCourses) {
     }
     const center = { lat, lng };
     const seen = new Set();
-    const courses = db.prepare("SELECT name, lat, lng FROM courses WHERE lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?")
+    const courses = db.prepare(`SELECT name, lat, lng, website, phone, hours FROM courses
+                                WHERE lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?`)
       .all(lat - dLat, lat + dLat, lng - dLng, lng + dLng)
       .map((course) => ({ ...course, km: Math.round(distanceKm(center, course) * 10) / 10 }))
       .filter((course) => course.km <= radius)

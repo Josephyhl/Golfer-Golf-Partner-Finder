@@ -471,6 +471,13 @@
       <p class="map-status muted" id="map-status" aria-live="polite"></p>
     </div>
     <label>Course<input name="course" required maxlength="80" placeholder="Pick a pin on the map or type a name"></label>
+    <section class="course-info" id="course-info" aria-label="Course details" hidden>
+      <p class="course-hours"><strong>Hours</strong><span id="course-hours"></span></p>
+      <div class="course-links">
+        <a class="secondary" id="course-book" target="_blank" rel="noopener noreferrer">Book a tee time ↗</a>
+        <a class="text-button" id="course-phone"></a>
+      </div>
+    </section>
     <div class="form-row"><label>Round date<input name="date" type="date" required></label><label>Tee time (Eastern)<select name="time" id="tee-time" required></select></label></div>
     <div class="form-row"><label>Holes<select name="holes"><option value="9">9 holes</option><option value="18">18 holes</option></select></label>
     <label>Open spots<select name="spots"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label></div>

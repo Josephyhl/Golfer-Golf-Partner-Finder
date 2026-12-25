@@ -14,8 +14,9 @@ with a sample account, no sign-up needed.
 
 - **Course map.** Courses near you are loaded from OpenStreetMap as you move the map. Courses with
   rounds posted get a dark pin with a count, and the header names your town ("CAMBRIDGE, MA").
-- **Post and join rounds.** Pick a course on the map, a tee time and 1–3 open spots. Joining enforces
-  the spot limit, even when two people tap Join at the same moment.
+- **Post and join rounds.** Pick a course on the map, a tee time and 1–3 open spots. The picked course
+  shows its hours, a link to book a tee time and its phone number. Joining enforces the spot limit,
+  even when two people tap Join at the same moment.
 - **Rounds you've played.** A round moves to Played at its tee time. You log your score from it, and it
   feeds your 9- and 18-hole averages.
 - **Messages.** Message a round's host. A stranger can send one message until you reply, which keeps
@@ -236,6 +237,12 @@ fetches a cell the first time someone looks there, stores it in SQLite and
 refreshes it monthly; only the cell's bounds are sent out, never the golfer's
 position. Greater Boston is bundled in `server/courses-seed.json` (© OpenStreetMap
 contributors, ODbL), so it works even when Overpass is down, which is common.
+Rebuild it with `npm run seed:courses`.
+Each course also keeps the website, phone and opening hours OpenStreetMap lists for it. Post a round
+shows them for the picked course: the website as "Book a tee time" (or a web search for the course's
+tee times when none is listed) and the hours as readable lines ("Mon–Fri 7 AM–sunset"). Around Boston
+most courses list a website (146 of 165) and phone (132), but few list hours (3), so the box often
+says to check the website.
 The home map asks for a radius that covers its whole view (center to corner,
 5–60 km; other lookups use 25 km). When the map stops moving, all the new cells in that area are fetched in one Overpass
 query. If a server is slow (4 s) or fails, the next one is tried in parallel and

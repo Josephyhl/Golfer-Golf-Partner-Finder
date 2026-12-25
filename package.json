@@ -10,6 +10,7 @@
     "start": "node server/index.js",
     "test": "node --test server/*.test.js",
     "seed:demo": "node server/seed-demo.js",
-    "admin": "node server/admin.js"
+    "admin": "node server/admin.js",
+    "seed:courses": "node server/build-course-seed.js"
   }
 }

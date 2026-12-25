@@ -961,7 +961,7 @@ get("score-delete-yes").addEventListener("click", async () => {
 
 const BOSTON = { lng: -71.0589, lat: 42.3601 };
 const STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
-const courseMap = { map: null, markers: new Map(), selected: null, loadedAt: null, located: false, ready: null };
+const courseMap = { map: null, markers: new Map(), courses: new Map(), selected: null, loadedAt: null, located: false, ready: null };
 
 // Recolors the minimal Positron style toward a soft, Apple Maps–like palette and hides extra detail.
 function simplifyStyle(style) {
@@ -1008,6 +1008,42 @@ function selectCourse(name) {
     get("post-form").elements.course.value = name;
     setMapStatus(t("Selected {name}.", { name }));
   }
+  renderCourseInfo(name ? courseMap.courses.get(name) : null);
+}
+
+// OpenStreetMap opening hours ("Mo-Fr 07:00-dusk; Sa,Su 06:00-dusk; PH off") as readable lines.
+const HOUR_DAYS = { Mo: "Mon", Tu: "Tue", We: "Wed", Th: "Thu", Fr: "Fri", Sa: "Sat", Su: "Sun", PH: "Holidays" };
+function formatHours(text) {
+  // "6 AM" / "6:30 PM" in English; Chinese keeps the 24-hour "06:00".
+  const clock = (time) => {
+    const [hour, minute] = time.split(":").map(Number);
+    if (language() === "zh") return String(hour).padStart(2, "0") + ":" + String(minute).padStart(2, "0");
+    return (hour % 12 || 12) + (minute ? ":" + String(minute).padStart(2, "0") : "") + (hour % 24 < 12 ? " AM" : " PM");
+  };
+  return text.split(";").map((rule) => rule.trim()).filter(Boolean).map((rule) => rule
+    .replace(/\b(Mo|Tu|We|Th|Fr|Sa|Su|PH)\b/g, (day) => t(HOUR_DAYS[day]))
+    .replace(/\b([01]?\d|2[0-4]):([0-5]\d)\b/g, (time) => clock(time))
+    .replace(/\bdawn\b/g, t("sunrise")).replace(/\bdusk\b/g, t("sunset"))
+    .replace(/\b(off|closed)\b/g, t("closed")).replace(/24\/7/, t("Open 24 hours"))
+    .replace(/\s*-\s*/g, "–").replace(/,(?=\S)/g, ", "));
+}
+
+// Hours, a booking link and the phone number for the picked course, from OpenStreetMap.
+// Without a listed website, the link searches the web for the course's tee times.
+function renderCourseInfo(course) {
+  get("course-info").hidden = !course;
+  if (!course) return;
+  get("course-hours").replaceChildren(...(course.hours ? formatHours(course.hours) : [t("Not listed. Check the course website.")])
+    .map((line) => Object.assign(document.createElement("span"), { textContent: line })));
+  const book = get("course-book");
+  book.href = course.website ?? "https://www.google.com/search?q=" + encodeURIComponent(course.name + " tee times");
+  book.textContent = course.website ? t("Book a tee time ↗") : t("Search for tee times ↗");
+  const phone = get("course-phone");
+  phone.hidden = !course.phone;
+  if (course.phone) {
+    phone.href = "tel:" + course.phone.replace(/[^0-9+]/g, "");
+    phone.textContent = t("Call {phone}", { phone: course.phone });
+  }
 }
 
 function coursePin(name) {
@@ -1037,6 +1073,7 @@ async function loadCourses() {
   try {
     const { courses, missing } = await request(API.courses + "?lat=" + center.lat.toFixed(4) + "&lng=" + center.lng.toFixed(4));
     for (const course of courses) {
+      courseMap.courses.set(course.name, course);
       if (courseMap.markers.has(course.name)) continue;
       const marker = new maplibregl.Marker({ element: coursePin(course.name), anchor: "center" })
         .setLngLat([course.lng, course.lat]).addTo(courseMap.map);
@@ -2304,6 +2341,10 @@ languageSelect.addEventListener("change", () => {
 document.querySelectorAll("select").forEach(enhanceSelect);
 document.querySelectorAll("input[type=date]").forEach(enhanceDate);
 let postPreset = null;
+// Typing a different course name hides the details of the pin that was picked.
+get("post-form").elements.course.addEventListener("input", (event) => {
+  renderCourseInfo(courseMap.courses.get(event.target.value.trim()) ?? null);
+});
 setupDialog("post", "new-post", (fields) => {
   fields.date.min = dateKey();
   fields.date.value = dateKey();
@@ -2311,6 +2352,7 @@ setupDialog("post", "new-post", (fields) => {
   // "Post a round here" from a course window fills in that course.
   if (postPreset) fields.course.value = postPreset;
   postPreset = null;
+  renderCourseInfo(courseMap.courses.get(fields.course.value) ?? null);
   // Wait for showModal so the map can measure its size.
   setTimeout(openCourseMap);
 }, async (data) => {
