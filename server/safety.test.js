@@ -41,7 +41,9 @@ async function setup(t) {
   return { call, register, password, database, idOf };
 }
 
-const round = { course: "Fresh Pond", date: dateKey(), time: "14:15", holes: 9, spots: 2, note: "Walking" };
+// Tomorrow, so it's still upcoming for the moderation commands, which use the real clock.
+const round = { course: "Fresh Pond", date: dateKey(new Date(Date.now() + 86_400_000)), time: "14:15", holes: 9, spots: 2,
+  note: "Walking" };
 
 test("blocking hides rounds, messages and profiles both ways, and unblocking restores them", async (t) => {
   const { call, register } = await setup(t);

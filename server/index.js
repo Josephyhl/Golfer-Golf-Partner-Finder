@@ -19,6 +19,10 @@ const assets = new Map([
   ["/i18n.js", ["../client/i18n.js", "text/javascript; charset=utf-8"]],
   ["/style.css", ["../client/style.css", "text/css; charset=utf-8"]],
   ["/course.webp", ["../client/course.webp", "image/webp"]],
+  // The ⚑ mark from the header, for the browser tab and phone home screens.
+  ["/favicon.png", ["../client/favicon.png", "image/png"]],
+  ["/favicon.ico", ["../client/favicon.png", "image/png"]],
+  ["/apple-touch-icon.png", ["../client/apple-touch-icon.png", "image/png"]],
   ["/shared/contracts.js", ["../shared/contracts.js", "text/javascript; charset=utf-8"]],
   ["/vendor/maplibre-gl.mjs", ["../node_modules/maplibre-gl/dist/maplibre-gl.mjs", "text/javascript; charset=utf-8"]],
   ["/vendor/maplibre-gl-worker.mjs", ["../node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs", "text/javascript; charset=utf-8"]],
