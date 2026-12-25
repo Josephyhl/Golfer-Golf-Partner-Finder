@@ -22,10 +22,8 @@ function distanceKm(a, b) {
 
 export const cellKey = (lat, lng) => Math.floor(lat / CELL) * CELL + "," + Math.floor(lng / CELL) * CELL;
 
-// Asks OpenStreetMap, through the public Overpass API, for named golf courses in one map cell.
-export async function overpassCourses({ south, west, north, east }) {
-  const query = '[out:json][timeout:25];nwr["leisure"="golf_course"]["name"](' +
-    [south, west, north, east].join(",") + ");out center tags;";
+// Runs an Overpass query, trying each public server in turn, and returns its elements.
+async function overpass(query) {
   for (const url of overpassUrls) {
     try {
       const response = await fetch(url, {
@@ -34,19 +32,54 @@ export async function overpassCourses({ south, west, north, east }) {
         body: new URLSearchParams({ data: query }),
         signal: AbortSignal.timeout(30_000),
       });
-      if (response.ok) {
-        const { elements = [] } = await response.json();
-        return elements.map((element) => ({
-          id: element.type + "/" + element.id, name: element.tags?.name,
-          lat: element.lat ?? element.center?.lat, lng: element.lon ?? element.center?.lon,
-        }));
-      }
+      if (response.ok) return (await response.json()).elements ?? [];
       console.warn("Overpass " + url + " answered " + response.status);
     } catch (error) {
       console.warn("Overpass " + url + " failed: " + error.message);
     }
   }
   throw new Error("No Overpass server answered.");
+}
+
+// Asks OpenStreetMap, through the public Overpass API, for named golf courses in one map cell.
+export async function overpassCourses({ south, west, north, east }) {
+  const elements = await overpass('[out:json][timeout:25];nwr["leisure"="golf_course"]["name"](' +
+    [south, west, north, east].join(",") + ");out center tags;");
+  return elements.map((element) => ({
+    id: element.type + "/" + element.id, name: element.tags?.name,
+    lat: element.lat ?? element.center?.lat, lng: element.lon ?? element.center?.lon,
+  }));
+}
+
+// The state or province containing a point, as the part after the dash of its ISO 3166-2 code
+// ("US-MA" gives "MA"), or "" when OpenStreetMap has none there.
+export async function overpassRegion({ lat, lng }) {
+  const elements = await overpass("[out:json][timeout:15];is_in(" + lat + "," + lng +
+    ')->.a;area.a["admin_level"="4"]["ISO3166-2"];out tags;');
+  const code = elements.map((element) => element.tags?.["ISO3166-2"]).find(Boolean) ?? "";
+  return /^[A-Z]{2}-[A-Z0-9]{1,3}$/.test(code) ? code.split("-")[1] : "";
+}
+
+// Looks up regions for town positions (never a golfer's own position) and keeps them in SQLite.
+export function createRegionFinder(db, source = overpassRegion) {
+  db.exec("CREATE TABLE IF NOT EXISTS regions (place TEXT PRIMARY KEY, code TEXT NOT NULL, fetched INTEGER NOT NULL) STRICT");
+  const pending = new Map();
+  // With download false (guests), only stored answers are used.
+  return async function findRegion(lat, lng, { download = true } = {}) {
+    const place = lat.toFixed(2) + "," + lng.toFixed(2);
+    const row = db.prepare("SELECT code FROM regions WHERE place = ?").get(place);
+    if (row || !download) return row?.code || null;
+    if (!pending.has(place)) {
+      pending.set(place, source({ lat: Number(lat.toFixed(2)), lng: Number(lng.toFixed(2)) })
+        .then((code) => {
+          db.prepare("INSERT OR REPLACE INTO regions VALUES (?, ?, ?)").run(place, code, Date.now());
+          return code || null;
+        })
+        .catch((error) => { console.error(error); return null; })
+        .finally(() => pending.delete(place)));
+    }
+    return pending.get(place);
+  };
 }
 
 // Serves nearby courses from SQLite, fetching each 0.5° map cell from `source` once and

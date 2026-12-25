@@ -42,6 +42,7 @@ export const API = {
   posts: "/api/posts",
   scores: "/api/scores",
   courses: "/api/courses",
+  region: "/api/region",
   join: (id) => "/api/posts/" + encodeURIComponent(id) + "/membership",
   round: (id) => "/api/posts/" + encodeURIComponent(id),
   golfer: (id) => "/api/golfers/" + encodeURIComponent(id),

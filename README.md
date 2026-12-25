@@ -42,7 +42,7 @@ imported into this database.
 
 ## Progress
 
-Last updated: 2026-12-24. Tests: `npm test` passes (6 end-to-end tests).
+Last updated: 2026-12-24. Tests: `npm test` passes (7 end-to-end tests).
 
 Done:
 
@@ -55,7 +55,10 @@ Done:
   courses; tapping a pin fills in the course name.
 - Home map: the home page opens on a large map centered on your location (Boston
   if location is blocked), with a blue dot for you and a pin for each nearby
-  golf course. Courses with rounds posted get a dark pin with a count. Tapping a
+  golf course. The label above the title shows your town and state (e.g.
+  "CAMBRIDGE, MA"): the town comes from the map's own place names in the
+  browser, and only that town's public map point goes to the server, which looks
+  up its state once through Overpass and stores it. Courses with rounds posted get a dark pin with a count. Tapping a
   course opens a window listing its upcoming rounds (tap one for details), or
   "Post a round here" to start a post with that course filled in. Guests see
   the stored courses too; only signed-in golfers make the server look up new areas.
@@ -118,6 +121,8 @@ fetches a cell the first time someone looks there, stores it in SQLite and
 refreshes it monthly; only the cell's bounds are sent out, never the golfer's
 position. Greater Boston is bundled in `server/courses-seed.json` (© OpenStreetMap
 contributors, ODbL), so it works even when Overpass is down, which is common.
+The same Overpass servers answer which state a town is in (rounded to about
+1 km and stored in SQLite, so each town is looked up once).
 Overpass has usage limits; a busy site should switch to a paid course data
 provider.
 

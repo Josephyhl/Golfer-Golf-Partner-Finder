@@ -262,12 +262,22 @@ function renderProfile() {
   get("recent-games-empty").hidden = !recentGames.hidden;
 
   const ranking = get("course-ranking");
-  ranking.replaceChildren(...scores.topCourses.map(({ course, count, best }) => {
+  ranking.replaceChildren(...scores.topCourses.map(({ course, count, best }, index) => {
     const item = document.createElement("li");
+    // Gold, silver and bronze badges for the top three; the list itself carries the position.
+    const rank = document.createElement("span");
+    rank.className = "rank rank-" + (index + 1);
+    rank.setAttribute("aria-hidden", "true");
+    rank.textContent = index + 1;
+    const text = document.createElement("div");
+    const name = document.createElement("span");
+    name.className = "rank-course";
+    name.textContent = course;
     const total = document.createElement("span");
     total.className = "muted";
     total.textContent = roundLabel(count) + " · Best: " + best.strokes + " strokes (" + best.holes + " holes)";
-    item.append(course, total);
+    text.append(name, total);
+    item.append(rank, text);
     return item;
   }));
   ranking.hidden = scores.topCourses.length === 0;
@@ -766,6 +776,7 @@ function locateOnHomeMap() {
       dot.setAttribute("aria-label", "Your location");
       homeMap.you = new maplibregl.Marker({ element: dot }).setLngLat(here).addTo(homeMap.map);
       homeMap.map.jumpTo({ center: here, zoom: 11 });
+      homeMap.map.once("idle", () => void showHomeTown(here));
     } else {
       homeMap.you.setLngLat(here);
     }
@@ -773,6 +784,31 @@ function locateOnHomeMap() {
     homeMap.noLocation = true;
     setHomeStatus();
   }, { timeout: 8000, maximumAge: 10 * 60 * 1000 });
+}
+
+// Names the town you are in from the map's own place labels, so your position never leaves
+// the browser. Only that town's public map point is sent to look up its state ("MA").
+async function showHomeTown([lng, lat]) {
+  const here = new maplibregl.LngLat(lng, lat);
+  let nearest = null;
+  for (const feature of homeMap.map.querySourceFeatures("openmaptiles", { sourceLayer: "place" })) {
+    const { class: kind, name, name_en: english } = feature.properties;
+    if (!["city", "town", "village"].includes(kind) || feature.geometry.type !== "Point") continue;
+    const point = new maplibregl.LngLat(...feature.geometry.coordinates);
+    const distance = here.distanceTo(point);
+    if (distance < 25_000 && (!nearest || distance < nearest.distance)) {
+      nearest = { name: english || name, point, distance };
+    }
+  }
+  if (!nearest?.name) return;
+  const label = get("home-location");
+  label.textContent = nearest.name.toUpperCase();
+  try {
+    const { region } = await request(API.region + "?lat=" + nearest.point.lat.toFixed(4) + "&lng=" + nearest.point.lng.toFixed(4));
+    if (region) label.textContent = nearest.name.toUpperCase() + ", " + region;
+  } catch {
+    // The town name alone is fine when the state can't be looked up.
+  }
 }
 
 async function createHomeMap() {

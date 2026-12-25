@@ -58,7 +58,7 @@
   <section class="home-map" aria-labelledby="title">
     <div class="home-map-canvas" id="home-map" role="region" aria-label="Map of golf courses near you"></div>
     <div class="home-map-card">
-      <p class="location">GREATER BOSTON, MA</p>
+      <p class="location" id="home-location">GREATER BOSTON, MA</p>
       <h1 id="title">Who's playing near you?</h1>
       <p class="muted" id="home-map-status">Loading the map…</p>
       <a class="text-button" href="#rounds">See all rounds ↓</a>
@@ -149,7 +149,7 @@
     </section>
     <section class="card top-courses-card" id="top-courses" aria-labelledby="top-courses-title" hidden>
       <h3 id="top-courses-title">Top 5 most played courses</h3>
-      <ol id="course-ranking"></ol>
+      <ol id="course-ranking" role="list"></ol>
       <p class="muted" id="course-ranking-empty">Log a round to start your course ranking.</p>
     </section>
     </div>
@@ -163,7 +163,7 @@
     </aside>
     </div>
 </main>
-<footer class="shell">Fairway Club <span>Greater Boston</span></footer>
+<footer class="shell">Fairway Club</footer>
 <template id="post-template">
   <article class="card post">
     <div class="date-tile"><span class="month"></span><strong class="day"></strong></div>

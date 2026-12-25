@@ -388,3 +388,38 @@ test("messages: one message until the other golfer replies, unread counts and co
   assert.equal((await call(API.messages, { cookie: other })).payload.conversations.length, 0);
   assert.equal((await call(API.thread(guestId), { cookie: other })).payload.messages.length, 0);
 });
+
+test("regions are looked up once per town, cached, and never fetched for guests", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "fairway-"));
+  const lookups = [];
+  const server = createApp({ database: join(directory, "test.sqlite"), regionSource: async (point) => {
+    lookups.push(point);
+    if (point.lat > 60) throw new Error("offline");
+    return point.lat > 40 ? "MA" : "";
+  } });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    await rm(directory, { recursive: true, force: true });
+  });
+  const base = "http://127.0.0.1:" + server.address().port;
+  const region = async (query, cookie) =>
+    (await (await fetch(base + API.region + query, { headers: cookie ? { Cookie: cookie } : {} })).json()).region;
+  assert.equal(await region("?lat=42.3661&lng=-71.1043"), null);
+  assert.equal(lookups.length, 0);
+  assert.equal((await fetch(base + API.region + "?lat=95&lng=0")).status, 400);
+  const signup = await fetch(base + API.register, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "Region", email: "region@example.test", password: "1" }) });
+  const cookie = signup.headers.get("Set-Cookie").split(";")[0];
+  assert.equal(await region("?lat=42.3661&lng=-71.1043", cookie), "MA");
+  // Rounded to about 1 km, so nearby points share the stored answer.
+  assert.equal(await region("?lat=42.3698&lng=-71.1038", cookie), "MA");
+  assert.deepEqual(lookups, [{ lat: 42.37, lng: -71.1 }]);
+  assert.equal(await region("?lat=42.3661&lng=-71.1043"), "MA");
+  assert.equal(await region("?lat=30&lng=10", cookie), null);
+  // A failed lookup is not stored, so it is tried again later.
+  assert.equal(await region("?lat=61&lng=10", cookie), null);
+  assert.equal(await region("?lat=61&lng=10", cookie), null);
+  assert.equal(lookups.length, 4);
+});

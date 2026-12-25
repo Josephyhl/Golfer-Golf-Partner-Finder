@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { API, dateKey, emptyBag, HOLES, scoreSummary } from "../shared/contracts.js";
 import { clearSession, encodePassword, newSession, sessionUser, verifyPassword } from "./auth.js";
-import { createCourseFinder } from "./courses.js";
+import { createCourseFinder, createRegionFinder } from "./courses.js";
 import { openDatabase } from "./data.js";
 import { getThread, listConversations, messageInput, sendMessage, setupMessages, unreadCount } from "./messages.js";
 import { deletePhoto, photoUrl, photoVersion, readPhoto, savePhoto, sendPhoto, setupPhotos } from "./photos.js";
@@ -176,11 +176,12 @@ function createAuthThrottle() {
   };
 }
 
-export function createApp({ database = dbPath, origin, secure = false, courseSource } = {}) {
+export function createApp({ database = dbPath, origin, secure = false, courseSource, regionSource } = {}) {
   const db = openDatabase(database);
   setupPhotos(db);
   setupMessages(db);
   const findCourses = createCourseFinder(db, courseSource);
+  const findRegion = createRegionFinder(db, regionSource);
   const throttle = createAuthThrottle();
   const server = createServer({ requestTimeout: 15_000 }, async (req, res) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -239,15 +240,17 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
         respond(res, 200, getRound(db, Number(roundPath[1]), user));
         return;
       }
-      // Anyone can see stored courses on the home map; only signed-in golfers trigger downloads.
-      if (path === API.courses && req.method === "GET") {
+      // Anyone can see stored courses and regions on the home map; only signed-in golfers trigger lookups.
+      if ((path === API.courses || path === API.region) && req.method === "GET") {
         const lat = Number(url.searchParams.get("lat"));
         const lng = Number(url.searchParams.get("lng"));
         if (!url.searchParams.get("lat") || !url.searchParams.get("lng") ||
             !(Math.abs(lat) <= 90) || !(Math.abs(lng) <= 180)) {
           throw new HttpError(400, "Check the map location.");
         }
-        respond(res, 200, { courses: await findCourses(lat, lng, { download: Boolean(user) }) });
+        const download = Boolean(user);
+        respond(res, 200, path === API.courses ? { courses: await findCourses(lat, lng, { download }) }
+          : { region: await findRegion(lat, lng, { download }) });
         return;
       }
 
