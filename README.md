@@ -1,48 +1,83 @@
 # Golfer
 
-A Greater Boston golf partner finder. Browse upcoming rounds, post or join a
-round with an account, and keep your own scoring history.
+**Find people to play golf with near you.** Golfer puts the golf courses around you on a map, shows the rounds other
+golfers have posted with open spots, and lets you join one, message the host, and log your score after you play.
 
-## Local development
+![Golfer home page: a map of Greater Boston with golf course pins and the nearby rounds list](docs/screenshots/home.jpg)
 
-Requires Node.js 24.7 or later. From the repository root:
+## Features
+
+- **Course map.** Courses near you are loaded from OpenStreetMap as you move the map. Courses with
+  rounds posted get a dark pin with a count, and the header names your town ("CAMBRIDGE, MA").
+- **Post and join rounds.** Pick a course on the map, a tee time and 1–3 open spots. Joining enforces
+  the spot limit, even when two people tap Join at the same moment.
+- **Rounds you've played.** A round moves to Played at its tee time. You log your score from it, and it
+  feeds your 9- and 18-hole averages.
+- **Messages.** Message a round's host. A stranger can send one message until you reply, which keeps
+  spam down. Hosts who edit or cancel a round notify their players automatically.
+- **Profiles.** A photo, a cover image, skill level, scoring history, and what's in the bag (up to 14 clubs).
+- **Safety.** Report a profile, a round or a conversation, and block golfers both ways. A moderation
+  command reviews reports and can suspend accounts. You can delete your own account from Settings.
+- **English and 简体中文.** The whole interface, including dates, server errors and automatic notices.
+
+| | |
+| --- | --- |
+| ![A round's window with the course map, players, and Leave round and Message buttons](docs/screenshots/round.jpg) | ![My rounds: an upcoming round and two played rounds, one with a logged score](docs/screenshots/my-rounds.jpg) |
+| **Round details:** course location, players, join or message the host | **My rounds:** upcoming and played, with a score from each round |
+| ![A message conversation between two golfers about a round](docs/screenshots/messages.jpg) | ![A golfer profile with a cover photo, bio, scoring averages and the clubs in the bag](docs/screenshots/profile.jpg) |
+| **Messages:** private chat that notes which round it's about | **Profile:** averages, recent games and the bag |
+
+<p align="center"><img src="docs/screenshots/mobile-zh.jpg" width="300" alt="The home page on a phone, in Simplified Chinese"><br><b>On a phone, in Simplified Chinese</b></p>
+
+## How it's built
+
+Plain Node.js and browser JavaScript, with almost no dependencies (MapLibre GL is the only one):
+
+- **Server:** `node:http` and the built-in `node:sqlite` database. There's no web framework and no ORM,
+  just a small router and prepared statements. Where two requests could collide, a transaction or a
+  unique index decides (two golfers joining the last spot, logging a round's score twice).
+- **Client:** one HTML page and plain JavaScript modules, no build step. Its own date and list pickers
+  (`client/pickers.js`) keep the controls consistent across browsers, and `client/i18n.js` translates the
+  page in place.
+- **Shared rules:** `shared/contracts.js` holds the API paths, allowed values and Eastern-time helpers,
+  used by both the browser and the server, so validation can't drift apart.
+- **Security:** argon2id password hashing, hashed session tokens in an HttpOnly cookie, sign-in rate
+  limiting, a strict Content Security Policy (no inline scripts or styles), a same-origin check on every
+  write, and input validation on every request.
+- **Privacy:** your exact location never leaves the browser. Distances are worked out on the page, and
+  the server only ever sees the bounds of a map area or the public point of a town.
+- **Course data:** courses come from the public Overpass API, cached in SQLite in 0.5° map cells and
+  refreshed monthly. Several Overpass servers are tried in parallel when one is slow, and Greater Boston is
+  bundled so the app works even when Overpass is down.
+- **Time zones:** tee times are Eastern time. A round counts as played the moment its tee time passes,
+  whatever time zone the server or browser is in.
+- **Tests:** end-to-end tests (`node --test`) start the real server on a temporary database and cover
+  accounts, rounds, messages, scores, blocking, reports and account deletion.
+
+## Getting started
+
+Requires Node.js 24.7 or later.
 
 ```sh
 npm ci
-npm run dev
-```
-
-Open http://127.0.0.1:3000. The database is created automatically at
-`server/data/fairway.sqlite`. To see the shared feed, create one account in a
-regular browser window and another in a private window. Publish a round from
-one and refresh the feed in the other.
-
-```sh
+npm run dev        # http://127.0.0.1:3000
 npm test
+npm run seed:demo  # optional: sample bios, photos, bags and scores for @example.test accounts
 ```
 
-## Workspaces
+The database is created automatically at `server/data/fairway.sqlite`. To try the shared feed, create
+one account in a regular browser window and another in a private window.
 
-| Directory | Responsibility |
+| Directory | What's in it |
 | --- | --- |
-| `client/` | Home feed, filters, account forms, profile and score UI |
-| `server/` | HTTP API, sessions, request validation and SQLite |
-| `shared/` | API paths, allowed values, Eastern date handling and scoring averages |
-
-The database stores accounts, golfer profiles, posts, memberships, sessions and
-scores. Joining uses a transaction to enforce capacity. The feed displays the
-host's public display name. Scores show on the owner's profile and, as averages and recent games, on the
-golfer profile other signed-in users open from a round.
-The recent game uses the date played, and 9-hole and 18-hole averages are
-computed from their respective total-stroke records.
-
-The previous static
-demo's posts and scores remain in that browser's local storage and are not
-imported into this database.
+| `client/` | The page, styles, app logic, pickers and translations |
+| `server/` | HTTP API, sessions, validation, SQLite, course lookups, messages, moderation |
+| `shared/` | API paths, allowed values, Eastern-time helpers and scoring averages |
+| `docs/` | Screenshots for this README |
 
 ## Progress
 
-Last updated: 2026-12-24. Tests: `npm test` passes (9 end-to-end tests).
+Last updated: 2026-12-24. Tests: `npm test` passes (13 end-to-end tests).
 
 Done:
 
