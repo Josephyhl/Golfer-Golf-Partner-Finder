@@ -167,6 +167,7 @@ function setMyLocation(lng, lat) {
   myLocation.point = new maplibregl.LngLat(lng, lat);
   renderPosts();
   renderMyRounds();
+  if (!get("settings").hidden) void renderLocationSetting();
 }
 
 function askForLocation() {
@@ -181,6 +182,7 @@ function askForLocation() {
     myLocation.asking = false;
     myLocation.denied = true;
     renderPosts();
+    if (!get("settings").hidden) void renderLocationSetting();
   }, { timeout: 8000, maximumAge: 10 * 60 * 1000 });
 }
 
@@ -330,6 +332,7 @@ function render() {
   renderMyRounds();
   renderProfile();
   renderDrawer();
+  renderSettings();
   renderHomePins();
   // The Messages page depends on who is signed in, so refresh it when that data changes.
   if (!get("messages").hidden) void showMessages();
@@ -340,6 +343,7 @@ const pages = [
   { id: "my-rounds", link: "my-rounds-link", hash: "#my-rounds", title: "My rounds · Fairway Club" },
   { id: "messages", link: "messages-link", hash: "#messages", title: "Messages · Fairway Club" },
   { id: "profile", link: "profile-link", hash: "#profile", title: "My profile · Fairway Club" },
+  { id: "settings", link: "settings-link", hash: "#settings", title: "Settings · Fairway Club" },
 ];
 
 function renderPage() {
@@ -354,6 +358,7 @@ function renderPage() {
   document.title = current.title;
   if (current.id === "messages") void showMessages();
   if (current.id === "home") void showHomeMap();
+  if (current.id === "settings") void renderLocationSetting();
 
   if (pageChanged) {
     if (location.hash === "#rounds") {
@@ -499,18 +504,52 @@ get("settings-edit").addEventListener("click", () => {
   closeSettings();
   get("edit-profile").click();
 });
-get("sign-out").addEventListener("click", async () => {
-  const button = get("sign-out");
+async function signOut(button, focusAfter) {
   button.disabled = true;
   try {
     await save(API.logout, "POST", undefined, "Signed out.");
-    get("account").focus();
+    focusAfter.focus();
   } catch {
     notify("Could not sign out. Try again.");
   } finally {
     button.disabled = false;
   }
-});
+}
+get("sign-out").addEventListener("click", () => signOut(get("sign-out"), get("account")));
+get("settings-sign-out").addEventListener("click", () => signOut(get("settings-sign-out"), get("settings-signin")));
+get("settings-page-edit").addEventListener("click", () => get("edit-profile").click());
+get("settings-signin").addEventListener("click", requireAccount);
+get("settings-locate").addEventListener("click", askForLocation);
+
+function renderSettings() {
+  const { profile } = state;
+  get("guest-settings").hidden = Boolean(profile) || loading;
+  get("settings-list").hidden = !profile;
+  if (!profile) return;
+  fillAvatar(get("settings-avatar"), profile.name, profile.avatar);
+  get("settings-account-name").textContent = profile.name;
+  get("settings-email").textContent = profile.email ?? "";
+}
+
+// Shows whether the browser shares your location; only the browser can change that permission.
+async function renderLocationSetting() {
+  let permission = myLocation.point ? "granted" : myLocation.denied ? "denied" : "prompt";
+  try {
+    permission = (await navigator.permissions.query({ name: "geolocation" })).state;
+  } catch {
+    // Older browsers can't report the permission; fall back to what this page has seen.
+  }
+  const on = permission === "granted";
+  const badge = get("settings-location-state");
+  badge.textContent = on ? "On" : permission === "denied" ? "Blocked" : "Not set";
+  badge.classList.toggle("off", !on);
+  get("settings-location-help").textContent = on
+    ? "Used to center the map on you, name your town and filter rounds by distance. Your exact position stays in your browser."
+    : permission === "denied"
+      ? "Your browser blocks location for this site. Allow it in the browser's site settings to see nearby rounds."
+      : "Allow location to center the map on you and filter rounds by distance.";
+  get("settings-locate").hidden = permission !== "prompt";
+}
 
 setupDialog("profile", "edit-profile", (fields) => {
   for (const key of ["name", "location", "skill", "bio"]) fields.namedItem(key).value = state.profile[key];

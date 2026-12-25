@@ -88,6 +88,8 @@ function getHome(db, user) {
   const profile = golferProfile(db, user);
   delete profile.id;
   profile.unread = unreadCount(db, user);
+  // Your own email, for the Settings page; other golfers never see it.
+  profile.email = db.prepare("SELECT email FROM users WHERE id = ?").get(user).email;
   return { posts, profile, scores: summarizeScores(roundsOf(db, user)) };
 }
 

@@ -75,9 +75,12 @@ Done:
   location, skill and bio. The course position is saved when the host picks a
   map pin, or looked up by course name for typed names.
 - Header: menu button at the top left opens a side panel that slides in from the
-  left (Discover, My rounds, Messages, My profile, Post a round, your account), and a round
+  left (Discover, My rounds, Messages, My profile, Settings, Post a round, your account), and a round
   account button at the top right; when signed in it opens a Settings menu
   with My profile, Edit profile and Sign out.
+- Settings page: your name, photo and email (only you see the email), Edit
+  profile, whether the browser shares your location (with a button to allow
+  it when the browser hasn't asked yet), and Sign out.
 - Consistent controls: every dropdown and date field uses the site's own
   styled list and calendar (`client/pickers.js`) instead of the browser's.
 - Profile: edit name, location, skill level and bio; upload a profile photo

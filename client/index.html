@@ -27,6 +27,7 @@
           <a id="my-rounds-link" href="#my-rounds"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span class="nav-text"><strong>My rounds</strong><small>Rounds you have joined</small></span></a>
           <a id="messages-link" href="#messages"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4.5 3.5V17.5H4a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1z"/></svg><span class="nav-text"><strong>Messages</strong><small>Chat with other golfers</small></span><span class="nav-badge" id="nav-unread" hidden></span></a>
           <a id="profile-link" href="#profile"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg><span class="nav-text"><strong>My profile</strong><small>Scores, bag and photos</small></span></a>
+          <a id="settings-link" href="#settings"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="nav-text"><strong>Settings</strong><small>Account, location and sign out</small></span></a>
         </nav>
         <div class="drawer-foot">
           <button type="button" class="primary drawer-post" id="drawer-post">+ Post a round</button>
@@ -86,6 +87,45 @@
       <p>You haven't joined any upcoming rounds yet.</p>
       <a class="primary" href="#rounds">Find a round</a>
     </section>
+</main>
+<main class="shell" id="settings" aria-labelledby="settings-page-title" hidden>
+    <div class="section-head"><div><h1 id="settings-page-title">Settings</h1><p>Manage your account.</p></div></div>
+    <section class="card" id="guest-settings" hidden>
+      <p>Sign in to manage your account.</p>
+      <button type="button" class="primary" id="settings-signin">Sign in</button>
+    </section>
+    <div class="settings-list" id="settings-list" hidden>
+      <section class="card settings-card" aria-labelledby="settings-account-title">
+        <h2 id="settings-account-title">Account</h2>
+        <div class="settings-account">
+          <span class="avatar" id="settings-avatar" aria-hidden="true"></span>
+          <div><strong id="settings-account-name"></strong><span class="muted" id="settings-email"></span></div>
+        </div>
+        <div class="settings-row">
+          <div><strong>Profile</strong><span class="muted">Name, location, skill level, bio and photos.</span></div>
+          <button type="button" class="secondary" id="settings-page-edit">Edit profile</button>
+        </div>
+        <div class="settings-row">
+          <div><strong>What's in the bag</strong><span class="muted">The clubs other golfers see on your profile.</span></div>
+          <a class="secondary" href="#profile">View profile</a>
+        </div>
+      </section>
+      <section class="card settings-card" aria-labelledby="settings-location-title">
+        <h2 id="settings-location-title">Location</h2>
+        <div class="settings-row">
+          <div><strong>Location access <span class="status" id="settings-location-state"></span></strong>
+            <span class="muted" id="settings-location-help"></span></div>
+          <button type="button" class="secondary" id="settings-locate">Use my location</button>
+        </div>
+      </section>
+      <section class="card settings-card" aria-labelledby="settings-session-title">
+        <h2 id="settings-session-title">Sign out</h2>
+        <div class="settings-row">
+          <div><strong>Sign out of Fairway Club</strong><span class="muted">You can sign back in any time with your email.</span></div>
+          <button type="button" class="secondary danger-button" id="settings-sign-out">Sign out</button>
+        </div>
+      </section>
+    </div>
 </main>
 <main class="shell" id="messages" aria-labelledby="messages-title" hidden>
     <div class="section-head"><div><h1 id="messages-title">Messages</h1><p>Chat with golfers about rounds.</p></div></div>
