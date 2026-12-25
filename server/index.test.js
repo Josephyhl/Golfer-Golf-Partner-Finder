@@ -147,7 +147,7 @@ test("guests see stored courses only; signed-in golfers fetch new areas once, so
   const base = "http://127.0.0.1:" + server.address().port;
   const query = API.courses + "?lat=40.1&lng=-100.06";
   // Guests never trigger a download: an unknown area is empty, the bundled Boston seed works.
-  assert.deepEqual(await (await fetch(base + query)).json(), { courses: [] });
+  assert.deepEqual(await (await fetch(base + query)).json(), { courses: [], missing: 4 });
   assert.ok((await (await fetch(base + API.courses + "?lat=42.3601&lng=-71.0589")).json()).courses.length > 10);
   assert.equal(lookups.length, 0);
   const signup = await fetch(base + API.register, { method: "POST", headers: { "Content-Type": "application/json" },
@@ -160,10 +160,13 @@ test("guests see stored courses only; signed-in golfers fetch new areas once, so
   assert.ok(boston.courses.length > 10);
   assert.ok(boston.courses.every((course, i, all) => i === 0 || all[i - 1].km <= course.km));
   assert.equal(lookups.length, 0);
-  const { courses } = await (await get(query)).json();
+  const { courses, missing } = await (await get(query)).json();
   assert.deepEqual(courses.map(({ name }) => name), ["Near Park", "Far Links"]);
+  assert.equal(missing, 0);
+  // The four map cells around the point are looked up with one combined query.
   const fetched = lookups.length;
-  assert.ok(fetched >= 1);
+  assert.equal(fetched, 1);
+  assert.deepEqual(lookups[0], { south: 39.5, west: -100.5, north: 40.5, east: -99.5 });
   await get(query);
   assert.equal(lookups.length, fetched);
   // Once stored, guests see the area too.

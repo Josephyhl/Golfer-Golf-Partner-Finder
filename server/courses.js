@@ -1,12 +1,14 @@
 import { readFileSync } from "node:fs";
 import { HttpError } from "./validation.js";
 
-// Public Overpass servers, tried in order; each is often busy, so any one may fail.
+// Public Overpass servers; each is often busy, so a slow or failing one gets a backup.
 const overpassUrls = [
   "https://overpass-api.de/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
   "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
   "https://overpass.private.coffee/api/interpreter",
 ];
+const backupAfterMs = 8000;
 export const CELL = 0.5;
 const radiusKm = 25;
 const refreshMs = 30 * 24 * 60 * 60 * 1000;
@@ -22,23 +24,51 @@ function distanceKm(a, b) {
 
 export const cellKey = (lat, lng) => Math.floor(lat / CELL) * CELL + "," + Math.floor(lng / CELL) * CELL;
 
-// Runs an Overpass query, trying each public server in turn, and returns its elements.
-async function overpass(query) {
-  for (const url of overpassUrls) {
-    try {
-      const response = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "FairwayClub/0.1" },
-        body: new URLSearchParams({ data: query }),
-        signal: AbortSignal.timeout(30_000),
+async function askOverpass(url, query, signal) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "FairwayClub/0.1" },
+    body: new URLSearchParams({ data: query }),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+  });
+  if (!response.ok) throw new Error("answered " + response.status);
+  return (await response.json()).elements ?? [];
+}
+
+// Runs an Overpass query and returns its elements. It starts with the first server and brings
+// in the next one when a server fails or takes longer than a few seconds; the first answer wins.
+function overpass(query) {
+  const controller = new AbortController();
+  return new Promise((resolve, reject) => {
+    let next = 0;
+    let running = 0;
+    let done = false;
+    let timer;
+    const launch = () => {
+      clearTimeout(timer);
+      if (done || next >= overpassUrls.length) return;
+      const url = overpassUrls[next++];
+      running += 1;
+      askOverpass(url, query, controller.signal).then((elements) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        controller.abort();
+        resolve(elements);
+      }, (error) => {
+        running -= 1;
+        if (done) return;
+        console.warn("Overpass " + url + " failed: " + error.message);
+        if (next < overpassUrls.length) launch();
+        else if (running === 0) {
+          done = true;
+          reject(new Error("No Overpass server answered."));
+        }
       });
-      if (response.ok) return (await response.json()).elements ?? [];
-      console.warn("Overpass " + url + " answered " + response.status);
-    } catch (error) {
-      console.warn("Overpass " + url + " failed: " + error.message);
-    }
-  }
-  throw new Error("No Overpass server answered.");
+      timer = setTimeout(launch, backupAfterMs);
+    };
+    launch();
+  });
 }
 
 // Asks OpenStreetMap, through the public Overpass API, for named golf courses in one map cell.
@@ -92,6 +122,7 @@ export function createCourseFinder(db, source = overpassCourses) {
     ) STRICT;
     CREATE INDEX IF NOT EXISTS courses_lat_lng ON courses(lat, lng);
   `);
+  // Cells being looked up, each mapped to its shared lookup (true once stored).
   const pending = new Map();
 
   function store(cell, courses, fetched) {
@@ -116,21 +147,29 @@ export function createCourseFinder(db, source = overpassCourses) {
     if (!db.prepare("SELECT 1 FROM course_cells WHERE cell = ?").get(cell)) store(cell, courses, seed.fetched);
   }
 
-  async function ensureCell(cell, download) {
-    const row = db.prepare("SELECT fetched FROM course_cells WHERE cell = ?").get(cell);
-    if (!download) return Boolean(row);
-    if (row && row.fetched > Date.now() - refreshMs) return true;
-    if (!pending.has(cell)) {
-      const [south, west] = cell.split(",").map(Number);
-      pending.set(cell, source({ south, west, north: south + CELL, east: west + CELL })
-        .then((courses) => { store(cell, courses, Date.now()); return true; })
-        .catch((error) => { console.error(error); return false; })
-        .finally(() => pending.delete(cell)));
-    }
-    // A stale cell is still usable when the refresh fails.
-    return await pending.get(cell) || Boolean(row);
+  // Looks up several cells with one query over their combined bounds, then stores each cell,
+  // so moving the map sends one request instead of one per cell.
+  function fetchCells(cells) {
+    const corners = cells.map((cell) => cell.split(",").map(Number));
+    const bounds = {
+      south: Math.min(...corners.map(([south]) => south)), west: Math.min(...corners.map(([, west]) => west)),
+      north: Math.max(...corners.map(([south]) => south)) + CELL, east: Math.max(...corners.map(([, west]) => west)) + CELL,
+    };
+    const lookup = source(bounds)
+      .then((courses) => {
+        const fetched = Date.now();
+        for (const cell of cells) {
+          store(cell, courses.filter((course) => Number.isFinite(course.lat) && Number.isFinite(course.lng) &&
+            cellKey(course.lat, course.lng) === cell), fetched);
+        }
+        return true;
+      })
+      .catch((error) => { console.error(error); return false; })
+      .finally(() => { for (const cell of cells) pending.delete(cell); });
+    for (const cell of cells) pending.set(cell, lookup);
   }
 
+  // Returns the courses near a point and how many map cells there have no stored data yet.
   // With download false (guests), only stored cells are used and nothing is fetched.
   return async function findCourses(lat, lng, { download = true } = {}) {
     const dLat = radiusKm / 111;
@@ -139,18 +178,26 @@ export function createCourseFinder(db, source = overpassCourses) {
     for (const y of [lat - dLat, lat + dLat]) {
       for (const x of [lng - dLng, lng + dLng]) cells.add(cellKey(y, x));
     }
-    const ready = await Promise.all([...cells].map((cell) => ensureCell(cell, download)));
-    if (download && !ready.some(Boolean)) {
+    const fetchedAt = (cell) => db.prepare("SELECT fetched FROM course_cells WHERE cell = ?").get(cell)?.fetched;
+    if (download) {
+      const due = [...cells].filter((cell) => !pending.has(cell) && !(fetchedAt(cell) > Date.now() - refreshMs));
+      if (due.length) fetchCells(due);
+      await Promise.all([...cells].map((cell) => pending.get(cell)));
+    }
+    // A stale cell is still usable when its refresh fails.
+    const missing = [...cells].filter((cell) => fetchedAt(cell) === undefined).length;
+    if (download && missing === cells.size) {
       throw new HttpError(502, "Could not load nearby courses. Type the course name instead.");
     }
     const center = { lat, lng };
     const seen = new Set();
-    return db.prepare("SELECT name, lat, lng FROM courses WHERE lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?")
+    const courses = db.prepare("SELECT name, lat, lng FROM courses WHERE lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?")
       .all(lat - dLat, lat + dLat, lng - dLng, lng + dLng)
       .map((course) => ({ ...course, km: Math.round(distanceKm(center, course) * 10) / 10 }))
       .filter((course) => course.km <= radiusKm)
       .sort((a, b) => a.km - b.km)
       .filter((course) => !seen.has(course.name.toLowerCase()) && seen.add(course.name.toLowerCase()))
       .slice(0, 150);
+    return { courses, missing };
   };
 }

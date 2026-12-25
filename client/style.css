@@ -363,3 +363,11 @@ dialog.nav-drawer[open]::backdrop{background:#11271d8c}
 .recent-game-row .text-button{padding:4px 6px;font-size:.84rem}
 .bubble.notice{align-self:center;max-width:90%;background:#f3f5f1;border:1px dashed #c8d4c6;color:var(--ink);text-align:center;border-radius:12px}
 .bubble.notice p{font-size:.88rem}
+
+/* Home map: loading and "Search this area" pill */
+.map-pill{position:absolute;left:50%;bottom:18px;translate:-50% 0;z-index:1;display:inline-flex;align-items:center;gap:8px;padding:9px 16px;border:0;border-radius:999px;background:#fff;color:var(--deep);font-weight:700;font-size:.88rem;box-shadow:0 3px 14px #0003;white-space:nowrap}
+.map-pill:hover:not(:disabled){background:var(--soft)}
+.map-pill:disabled{opacity:1;cursor:default}
+.map-pill.loading::before{content:"";width:14px;height:14px;border-radius:50%;border:2px solid #cfdccf;border-top-color:var(--green);animation:spin .8s linear infinite}
+@keyframes spin{to{rotate:360deg}}
+@media(prefers-reduced-motion:reduce){.map-pill.loading::before{animation:none}}

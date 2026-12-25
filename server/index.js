@@ -301,7 +301,7 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
           throw new HttpError(400, "Check the map location.");
         }
         const download = Boolean(user);
-        respond(res, 200, path === API.courses ? { courses: await findCourses(lat, lng, { download }) }
+        respond(res, 200, path === API.courses ? await findCourses(lat, lng, { download })
           : { region: await findRegion(lat, lng, { download }) });
         return;
       }

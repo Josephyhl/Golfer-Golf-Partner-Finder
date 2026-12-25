@@ -136,6 +136,12 @@ fetches a cell the first time someone looks there, stores it in SQLite and
 refreshes it monthly; only the cell's bounds are sent out, never the golfer's
 position. Greater Boston is bundled in `server/courses-seed.json` (© OpenStreetMap
 contributors, ODbL), so it works even when Overpass is down, which is common.
+When the map stops moving, all the new cells in view are fetched in one Overpass
+query. If a server is slow (8 s) or fails, the next one is tried in parallel and
+the first answer wins. The response says how many cells are still missing, and
+the home map shows a pill at the bottom: "Finding golf courses…" while loading,
+"↻ Search this area" to retry a failed area, "Sign in to see courses here" for
+guests in an area not stored yet, and "Zoom in to find courses" below zoom 8.
 The same Overpass servers answer which state a town is in (rounded to about
 1 km and stored in SQLite, so each town is looked up once).
 Overpass has usage limits; a busy site should switch to a paid course data

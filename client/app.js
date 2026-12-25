@@ -347,6 +347,10 @@ function render() {
   renderDrawer();
   renderSettings();
   renderHomePins();
+  // Signing in lets the map look up new areas, so load the current view again.
+  if (homeMap.map && homeMap.signedIn !== undefined && homeMap.signedIn !== Boolean(state.profile)) {
+    void loadHomeCourses(true);
+  }
   // The Messages page depends on who is signed in, so refresh it when that data changes.
   if (!get("messages").hidden) void showMessages();
 }
@@ -758,15 +762,16 @@ async function loadCourses() {
   courseMap.loadedAt = center;
   setMapStatus("Finding golf courses nearby…");
   try {
-    const { courses } = await request(API.courses + "?lat=" + center.lat.toFixed(4) + "&lng=" + center.lng.toFixed(4));
+    const { courses, missing } = await request(API.courses + "?lat=" + center.lat.toFixed(4) + "&lng=" + center.lng.toFixed(4));
     for (const course of courses) {
       if (courseMap.markers.has(course.name)) continue;
       const marker = new maplibregl.Marker({ element: coursePin(course.name), anchor: "center" })
         .setLngLat([course.lng, course.lat]).addTo(courseMap.map);
       courseMap.markers.set(course.name, marker);
     }
-    setMapStatus(courses.length ? "Tap a pin to choose that course. Drag the map to see more."
-      : "No golf courses found here. Drag the map or type the course name.");
+    setMapStatus((courses.length ? "Tap a pin to choose that course. Drag the map to see more."
+      : "No golf courses found here. Drag the map or type the course name.") +
+      (missing ? " Part of this area didn't load; drag the map a little to try again." : ""));
   } catch (error) {
     courseMap.loadedAt = null;
     setMapStatus(error instanceof ApiError ? error.message : "Could not load nearby courses. Type the course name instead.");
@@ -929,22 +934,71 @@ function renderHomePins() {
   }
 }
 
-async function loadHomeCourses() {
-  const center = homeMap.map.getCenter();
-  if (homeMap.loadedAt && homeMap.loadedAt.distanceTo(center) < 8000) return;
+const MIN_COURSE_ZOOM = 8;
+
+// The pill at the bottom of the home map: loading, "Search this area", or a hint.
+function setMapPill(state) {
+  const pill = get("map-search");
+  const labels = {
+    loading: "Finding golf courses…", retry: "↻ Search this area",
+    signin: "Sign in to see courses here", zoom: "Zoom in to find courses",
+  };
+  pill.hidden = !state;
+  if (!state) return;
+  pill.dataset.state = state;
+  pill.textContent = labels[state];
+  pill.disabled = state === "loading";
+  pill.classList.toggle("loading", state === "loading");
+}
+
+// Loads courses around the map's center. It runs when the map stops moving, skipping small
+// moves, and again (force) from "Search this area" or after signing in.
+async function loadHomeCourses(force = false) {
+  const map = homeMap.map;
+  if (map.getZoom() < MIN_COURSE_ZOOM) {
+    setMapPill("zoom");
+    return;
+  }
+  const center = map.getCenter();
+  const signedIn = Boolean(state.profile);
+  if (!force && homeMap.loadedAt && homeMap.loadedAt.distanceTo(center) < 8000 && homeMap.signedIn === signedIn) {
+    if (get("map-search").dataset.state === "zoom") setMapPill(homeMap.pillAfterLoad);
+    return;
+  }
   homeMap.loadedAt = center;
+  homeMap.signedIn = signedIn;
+  const attempt = (homeMap.attempt ?? 0) + 1;
+  homeMap.attempt = attempt;
+  setMapPill("loading");
+  setHomeStatus("Finding golf courses in this area…");
+  let pill = null;
   try {
-    const { courses } = await request(API.courses + "?lat=" + center.lat.toFixed(4) + "&lng=" + center.lng.toFixed(4));
+    const { courses, missing } = await request(API.courses + "?lat=" + center.lat.toFixed(4) + "&lng=" + center.lng.toFixed(4));
+    if (attempt !== homeMap.attempt) return;
     for (const course of courses) homeMap.courses.set(courseKey(course.name), course);
     renderHomePins();
-    setHomeStatus(homeMap.pins.size ? "Tap a course to see its rounds. Dark pins have rounds posted."
-      : "No golf courses found here yet. Drag the map to look around.");
+    // Guests only see areas someone has already loaded; signed-in golfers can retry the rest.
+    if (missing) pill = signedIn ? "retry" : "signin";
+    setHomeStatus(courses.length ? "Tap a course to see its rounds. Dark pins have rounds posted."
+      : missing ? (signedIn ? "Courses here didn't load. Tap Search this area to try again." : "Sign in to see golf courses in new areas.")
+        : "No golf courses found here. Drag the map to look around.");
   } catch {
+    if (attempt !== homeMap.attempt) return;
     homeMap.loadedAt = null;
     renderHomePins();
-    setHomeStatus("Could not load nearby courses. Rounds with a known course are still shown.");
+    pill = "retry";
+    setHomeStatus("Courses here didn't load. The course database is busy; tap Search this area to try again.");
   }
+  homeMap.pillAfterLoad = pill;
+  setMapPill(pill);
 }
+
+get("map-search").addEventListener("click", () => {
+  const { state: pillState } = get("map-search").dataset;
+  if (pillState === "signin") requireAccount();
+  else if (pillState === "zoom") homeMap.map.easeTo({ zoom: MIN_COURSE_ZOOM + 1.5 });
+  else if (pillState === "retry") void loadHomeCourses(true);
+});
 
 function locateOnHomeMap() {
   if (!navigator.geolocation) return;
@@ -998,7 +1052,7 @@ async function showHomeTown([lng, lat]) {
 async function createHomeMap() {
   // Cooperative gestures keep page scrolling working: Ctrl/⌘ + scroll or two fingers move the map.
   homeMap.map = await newMap("home-map", BOSTON, 10.5, { cooperativeGestures: true });
-  homeMap.map.on("moveend", loadHomeCourses);
+  homeMap.map.on("moveend", () => void loadHomeCourses());
   renderHomePins();
   void loadHomeCourses();
   locateOnHomeMap();
