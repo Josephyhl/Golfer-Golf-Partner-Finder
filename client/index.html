@@ -18,6 +18,7 @@
       </button>
       <nav class="nav-menu" id="nav-menu" aria-label="Main navigation" hidden>
         <a id="discover-link" href="#rounds" aria-current="page">Discover</a>
+        <a id="my-rounds-link" href="#my-rounds">My rounds</a>
         <a id="profile-link" href="#profile">My profile</a>
       </nav>
     </div>
@@ -55,6 +56,19 @@
     <p class="result-count" id="result-count" aria-live="polite"></p>
     <div class="posts" id="posts"></div>
   </section>
+</main>
+<main class="shell" id="my-rounds" aria-labelledby="my-rounds-title" hidden>
+    <div class="section-head"><div><h1 id="my-rounds-title">My rounds</h1><p>Upcoming rounds you have joined.</p></div></div>
+    <section class="card" id="guest-my-rounds" hidden>
+      <p>Sign in to see the rounds you have joined.</p>
+      <button type="button" class="primary" id="my-rounds-signin">Sign in</button>
+    </section>
+    <p class="result-count" id="my-rounds-count" aria-live="polite"></p>
+    <div class="posts" id="my-round-list"></div>
+    <section class="card empty-rounds" id="my-rounds-empty" hidden>
+      <p>You haven't joined any upcoming rounds yet.</p>
+      <a class="primary" href="#rounds">Find a round</a>
+    </section>
 </main>
 <main class="shell" id="profile" aria-labelledby="profile-title" hidden>
     <div class="section-head"><div><h1 id="profile-title">My profile</h1><p>Your golf info and scores.</p></div></div>

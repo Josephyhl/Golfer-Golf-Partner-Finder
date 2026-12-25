@@ -54,7 +54,9 @@ Done:
   courses; tapping a pin fills in the course name.
 - Joining: join and leave a round; capacity is enforced in a transaction.
   Filter by holes; manual refresh.
-- Header: menu button at the top left (Discover, My profile) and a round
+- My rounds: a page listing the upcoming rounds you have joined, with Leave
+  round on each card.
+- Header: menu button at the top left (Discover, My rounds, My profile) and a round
   account button at the top right; when signed in it opens a Settings menu
   with My profile, Edit profile and Sign out.
 - Consistent controls: every dropdown and date field uses the site's own

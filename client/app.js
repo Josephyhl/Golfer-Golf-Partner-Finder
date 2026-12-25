@@ -84,47 +84,61 @@ function renderPosts() {
   const posts = state.posts.filter((post) => !holes || post.holes === Number(holes));
 
   get("result-count").textContent = loading ? "Loading rounds…" : loadError || roundLabel(posts.length) + " found";
-  get("posts").replaceChildren();
-  for (const post of posts) {
-    const card = get("post-template").content.cloneNode(true);
-    const set = (selector, value) => { card.querySelector(selector).textContent = value; };
-    const { joined, host, available } = post;
-    set(".month", formatDate(post.date, {month: "short"}));
-    set(".day", formatDate(post.date, {day: "numeric"}));
-    set(".course", post.course);
-    set(".status", available ? available + (available === 1 ? " spot left" : " spots left") : "Full");
-    set(".post-meta", formatTime(post.time) + " ET");
-    set(".post-note", post.note);
-    set(".host-avatar", initials(host));
-    set(".host-name", post.own ? "Hosted by you" : "Hosted by " + host);
-    showTags(card.querySelector(".post-tags"), [post.holes + " holes"]);
-    const button = card.querySelector(".join");
-    button.textContent = post.own ? "Your post" : joined ? "Leave round" : available ? "Join round" : "Full";
-    button.disabled = Boolean(post.own || (!joined && !available));
-    button.dataset.postId = post.id;
-    button.setAttribute("aria-label", button.textContent + " at " + post.course);
-    button.addEventListener("click", async () => {
-      if (!requireAccount()) return;
-      button.disabled = true;
-      try {
-        await save(API.join(post.id), joined ? "DELETE" : "PUT", undefined,
-          joined ? "You left this round." : "You joined this round.");
-        get("posts").querySelector('[data-post-id="' + post.id + '"]')?.focus();
-      } catch (error) {
-        notify(error.message);
-        await refresh();
-      } finally {
-        button.disabled = false;
-      }
-    });
-    get("posts").append(card);
-  }
+  get("posts").replaceChildren(...posts.map((post) => postCard(post, "posts")));
   if (!posts.length && !loading && !loadError) {
     const empty = document.createElement("p");
     empty.className = "card";
     empty.textContent = state.posts.length ? "No rounds match these filters." : "No upcoming rounds yet. Post a round to get started.";
     get("posts").append(empty);
   }
+}
+
+function renderMyRounds() {
+  const signedIn = Boolean(state.profile);
+  const joined = signedIn ? state.posts.filter((post) => post.joined) : [];
+  get("guest-my-rounds").hidden = signedIn || loading;
+  get("my-rounds-count").hidden = !signedIn;
+  get("my-rounds-count").textContent = loading ? "Loading rounds…" : loadError || roundLabel(joined.length) + " joined";
+  get("my-round-list").replaceChildren(...joined.map((post) => postCard(post, "my-round-list")));
+  get("my-rounds-empty").hidden = !signedIn || loading || Boolean(loadError) || joined.length > 0;
+}
+
+function postCard(post, listId) {
+  const card = get("post-template").content.cloneNode(true);
+  const set = (selector, value) => { card.querySelector(selector).textContent = value; };
+  const { joined, host, available } = post;
+  set(".month", formatDate(post.date, {month: "short"}));
+  set(".day", formatDate(post.date, {day: "numeric"}));
+  set(".course", post.course);
+  set(".status", available ? available + (available === 1 ? " spot left" : " spots left") : "Full");
+  set(".post-meta", formatTime(post.time) + " ET");
+  set(".post-note", post.note);
+  set(".host-avatar", initials(host));
+  set(".host-name", post.own ? "Hosted by you" : "Hosted by " + host);
+  showTags(card.querySelector(".post-tags"), [post.holes + " holes"]);
+  const button = card.querySelector(".join");
+  button.textContent = post.own ? "Your post" : joined ? "Leave round" : available ? "Join round" : "Full";
+  button.disabled = Boolean(post.own || (!joined && !available));
+  button.dataset.postId = post.id;
+  button.setAttribute("aria-label", button.textContent + " at " + post.course);
+  button.addEventListener("click", async () => {
+    if (!requireAccount()) return;
+    button.disabled = true;
+    try {
+      await save(API.join(post.id), joined ? "DELETE" : "PUT", undefined,
+        joined ? "You left this round." : "You joined this round.");
+      const list = get(listId);
+      // Keep focus on the button; if the card left the list, move to the next card or the empty state's link.
+      (list.querySelector('[data-post-id="' + post.id + '"]') ?? list.querySelector(".join") ??
+        list.closest("main").querySelector("a.primary:not([hidden] *)"))?.focus();
+    } catch (error) {
+      notify(error.message);
+      await refresh();
+    } finally {
+      button.disabled = false;
+    }
+  });
+  return card;
 }
 
 function renderProfile() {
@@ -188,22 +202,25 @@ function renderProfile() {
 
 function render() {
   renderPosts();
+  renderMyRounds();
   renderProfile();
 }
 
-function renderPage() {
-  const showProfile = location.hash === "#profile";
-  const home = get("home");
-  const profile = get("profile");
-  const activeLink = get(showProfile ? "profile-link" : "discover-link");
-  const inactiveLink = get(showProfile ? "discover-link" : "profile-link");
-  const pageChanged = home.hidden !== showProfile;
+const pages = [
+  { id: "home", link: "discover-link", title: "Fairway Club · Boston Golf" },
+  { id: "my-rounds", link: "my-rounds-link", hash: "#my-rounds", title: "My rounds · Fairway Club" },
+  { id: "profile", link: "profile-link", hash: "#profile", title: "My profile · Fairway Club" },
+];
 
-  home.hidden = showProfile;
-  profile.hidden = !showProfile;
-  activeLink.setAttribute("aria-current", "page");
-  inactiveLink.removeAttribute("aria-current");
-  document.title = showProfile ? "My profile · Fairway Club" : "Fairway Club · Boston Golf";
+function renderPage() {
+  const current = pages.find((page) => page.hash === location.hash) ?? pages[0];
+  const pageChanged = get(current.id).hidden;
+  for (const page of pages) {
+    get(page.id).hidden = page !== current;
+    if (page === current) get(page.link).setAttribute("aria-current", "page");
+    else get(page.link).removeAttribute("aria-current");
+  }
+  document.title = current.title;
 
   if (pageChanged) {
     if (location.hash === "#rounds") {
@@ -281,6 +298,7 @@ wireForm(get("auth-dialog"), authForm, (data) => save(
 ));
 get("auth-mode").addEventListener("click", () => setAuthMode(!authRegistering));
 get("profile-signin").addEventListener("click", requireAccount);
+get("my-rounds-signin").addEventListener("click", requireAccount);
 function closeNavMenu(returnFocus = false) {
   get("nav-menu").hidden = true;
   get("menu-button").setAttribute("aria-expanded", "false");
