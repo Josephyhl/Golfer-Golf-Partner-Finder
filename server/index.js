@@ -280,7 +280,11 @@ function createAuthThrottle() {
 }
 
 // clock is for tests: it decides which rounds count as played.
-export function createApp({ database = dbPath, origin, secure = false, courseSource, regionSource, clock = () => new Date() } = {}) {
+// clientIpHeader: behind a proxy (Fly.io sends "fly-client-ip"), the header holding the visitor's
+// address, so sign-in rate limits apply per visitor instead of to the proxy.
+export function createApp({ database = dbPath, origin, secure = false, courseSource, regionSource, clock = () => new Date(),
+  clientIpHeader = null } = {}) {
+  const clientIp = (req) => (clientIpHeader && req.headers[clientIpHeader]) || req.socket.remoteAddress;
   const db = openDatabase(database);
   setupPhotos(db);
   setupMessages(db);
@@ -316,7 +320,7 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
         throw new HttpError(403, "Request origin is not allowed.");
       }
       if (req.method === "POST" && [API.register, API.login].includes(path)) {
-        throttle(req.socket.remoteAddress);
+        throttle(clientIp(req));
         const registering = path === API.register;
         const { email, password, name } = credentials(await readJson(req), registering);
         let accountId;
@@ -396,7 +400,7 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
       }
       if (path === API.password && req.method === "PUT") {
         // Rate-limited like sign-in, since it checks a password.
-        throttle(req.socket.remoteAddress);
+        throttle(clientIp(req));
         const { current, password } = passwordChange(await readJson(req));
         const account = db.prepare("SELECT password FROM users WHERE id = ?").get(user);
         if (!await verifyPassword(current, account.password)) throw new HttpError(400, "Your current password is incorrect.");
@@ -408,7 +412,7 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
       }
       if (path === API.account && req.method === "DELETE") {
         // Rate-limited like sign-in, since it checks a password.
-        throttle(req.socket.remoteAddress);
+        throttle(clientIp(req));
         const { password } = await readJson(req);
         const account = db.prepare("SELECT password FROM users WHERE id = ?").get(user);
         if (typeof password !== "string" || !await verifyPassword(password, account.password)) {
@@ -525,7 +529,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (process.env.NODE_ENV === "production" && !secure) throw new Error("Set APP_ORIGIN to your HTTPS origin.");
   const port = Number(process.env.PORT ?? 3000);
   const host = process.env.HOST ?? "127.0.0.1";
-  createApp({ database: process.env.FAIRWAY_DB ?? dbPath, origin, secure }).listen(port, host, () => {
+  const app = createApp({ database: process.env.FAIRWAY_DB ?? dbPath, origin, secure,
+    clientIpHeader: process.env.CLIENT_IP_HEADER?.toLowerCase() || null });
+  // Hosts stop the app with SIGTERM; finish open requests and close the database cleanly.
+  process.once("SIGTERM", () => {
+    app.close(() => process.exit(0));
+    app.closeIdleConnections();
+  });
+  app.listen(port, host, () => {
     console.log("Golfer listening on " + (origin ?? ("http://" + host + ":" + port)));
   });
 }

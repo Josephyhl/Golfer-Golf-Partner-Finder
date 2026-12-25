@@ -1,0 +1,39 @@
+# Fly.io app config. Deploy with: fly deploy
+app = "golfer-partner-finder"
+primary_region = "iad"
+
+[build]
+
+[env]
+  NODE_ENV = "production"
+  HOST = "0.0.0.0"
+  PORT = "8080"
+  APP_ORIGIN = "https://golfer-partner-finder.fly.dev"
+  FAIRWAY_DB = "/data/fairway.sqlite"
+  # Fly's proxy puts the visitor's address here; used for sign-in rate limits.
+  CLIENT_IP_HEADER = "fly-client-ip"
+
+# SQLite lives on this volume, so data survives restarts and deploys. Keep one machine:
+# a volume belongs to one machine, and SQLite can't be shared between machines.
+[[mounts]]
+  source = "golfer_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Stop when idle and start on the next visit (a second or two), to keep costs low.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    path = "/api/home"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

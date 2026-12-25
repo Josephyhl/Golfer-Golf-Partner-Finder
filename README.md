@@ -3,6 +3,8 @@
 **Find people to play golf with near you.** Golfer puts the golf courses around you on a map, shows the rounds other
 golfers have posted with open spots, and lets you join one, message the host, and log your score after you play.
 
+**Live: [golfer-partner-finder.fly.dev](https://golfer-partner-finder.fly.dev)**
+
 ![Golfer home page: a map of Greater Boston with golf course pins and the nearby rounds list](docs/screenshots/home.jpg)
 
 ## Features
@@ -206,7 +208,7 @@ Not done yet:
 - Password reset and email verification.
 - The unused legacy `style`, `town` and `distance`
   columns in the database.
-- Hosting: no production deployment yet.
+- A one-click demo login for visitors.
 
 ## Map and course data
 
@@ -234,8 +236,16 @@ provider.
 
 ## Running on a server
 
+Golfer runs on Fly.io at https://golfer-partner-finder.fly.dev (`fly.toml`, `Dockerfile`): one machine
+in `iad` with SQLite on a 1 GB volume at `/data` (daily snapshots, kept 5 days). The machine stops when
+idle and starts on the next visit. Deploy changes with `fly deploy`; review reports with
+`fly ssh console -C "npm run admin -- reports"`.
+
+Elsewhere:
+
 Use a Node host with a persistent disk for SQLite. Set `FAIRWAY_DB` to a path on
 that disk (`npm run admin` reads the same variable). Run behind HTTPS with `NODE_ENV=production` and `APP_ORIGIN` set to
 the browser-facing HTTPS origin with no trailing slash. Set `HOST` and `PORT`
-to the host's listen interface and port as needed. The private static demo URL
+to the host's listen interface and port as needed. Behind a proxy, set `CLIENT_IP_HEADER` to the header
+holding the visitor's address (`fly-client-ip` on Fly.io), so sign-in rate limits apply per visitor. The private static demo URL
 is a separate deployment.

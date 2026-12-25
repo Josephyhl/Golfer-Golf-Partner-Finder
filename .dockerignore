@@ -1,0 +1,12 @@
+# Keep the local database, tests and tooling out of the image.
+.git
+.claude
+.DS_Store
+node_modules
+**/node_modules
+server/data
+docs
+**/*.test.js
+Dockerfile
+fly.toml
+README.md
