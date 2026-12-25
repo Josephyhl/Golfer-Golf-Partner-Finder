@@ -74,8 +74,17 @@ Done:
   round cards show how far away each course is. Distances are worked out in
   the browser; rounds without a known course position only show under "Any
   distance". Manual refresh.
-- My rounds: a page listing the upcoming rounds you have joined, with Leave
-  round on each card.
+- My rounds: an Upcoming section (rounds you host or joined, with Leave round)
+  and a Played section. A round counts as played once its tee time passes
+  (Eastern time): it leaves Discover and the map, can't be joined, edited or
+  canceled, and only its players can still open it (read-only, with "Played
+  on …"). Played cards show who you played with and a Log score button that
+  fills in the course, date and holes from the round; each golfer logs one
+  score per round, and the card then shows "You shot 86" (tap to edit or
+  delete). Played shows 10 at a time with Show more. A banner asks about a
+  round played in the last 3 days without a score; dismissing it is
+  remembered in the browser. New and edited rounds need a tee time that
+  hasn't passed.
 - Round details: clicking a round (feed or My rounds) opens a window with the
   course, date and time, a map pin for the course, and Join/Leave. Signed-in
   golfers also see the host and players; clicking one shows their name,

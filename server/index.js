@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { API, dateKey, emptyBag, HOLES, scoreSummary } from "../shared/contracts.js";
+import { API, emptyBag, HOLES, scoreSummary, teeStamp } from "../shared/contracts.js";
 import { clearSession, encodePassword, newSession, sessionUser, verifyPassword } from "./auth.js";
 import { createCourseFinder, createRegionFinder } from "./courses.js";
 import { openDatabase } from "./data.js";
@@ -91,12 +91,13 @@ function roundSummary({ date, time, holes }) {
 }
 
 // The host edits (PUT) or cancels (DELETE) an upcoming round; joined players get a notice.
-async function changeRound(db, req, id, user) {
-  const post = db.prepare("SELECT id, user_id, course, date, time, holes FROM posts WHERE id = ? AND date >= ?")
-    .get(id, dateKey());
+async function changeRound(db, req, id, user, now) {
+  const post = db.prepare("SELECT id, user_id, course, date, time, holes FROM posts WHERE id = ? AND date || ' ' || time > ?")
+    .get(id, now);
   if (!post) throw new HttpError(404, "This round is no longer available.");
   if (post.user_id !== user) throw new HttpError(403, "Only the host can change this round.");
   const edit = req.method === "PUT" ? roundEditInput(await readJson(req)) : null;
+  if (edit) notPassed(edit, now);
   transaction(db, () => {
     const players = db.prepare("SELECT user_id FROM memberships WHERE post_id = ?").all(id).map((row) => row.user_id);
     if (!edit) {
@@ -123,7 +124,42 @@ async function changeRound(db, req, id, user) {
 const knownCourse = (column) => `COALESCE(p.${column},
   (SELECT ${column} FROM courses WHERE name = p.course COLLATE NOCASE ORDER BY id LIMIT 1))`;
 
-function getHome(db, user) {
+// New and edited rounds need a tee time that is still ahead.
+function notPassed({ date, time }, now) {
+  if (date + " " + time <= now) throw new HttpError(400, "Pick a tee time that hasn't passed yet.");
+}
+
+// Rounds you hosted or joined whose tee time has passed, newest first, with the players and
+// the score you logged from each one (if any).
+function playedRounds(db, user, now) {
+  const rounds = db.prepare(`
+    SELECT p.id, p.course, p.date, p.time, p.holes, p.user_id = ? AS own,
+           s.id AS scoreId, s.course AS scoreCourse, s.date AS scoreDate, s.holes AS scoreHoles, s.strokes
+    FROM posts p LEFT JOIN scores s ON s.post_id = p.id AND s.user_id = ?
+    WHERE (p.user_id = ? OR EXISTS(SELECT 1 FROM memberships WHERE post_id = p.id AND user_id = ?))
+      AND p.date || ' ' || p.time <= ?
+    ORDER BY p.date DESC, p.time DESC, p.id DESC LIMIT 100
+  `).all(user, user, user, user, now);
+  if (!rounds.length) return [];
+  const ids = rounds.map((round) => round.id);
+  const marks = ids.map(() => "?").join(", ");
+  const players = new Map(ids.map((id) => [id, []]));
+  for (const { postId, id, name, avatar, host } of db.prepare(`
+    SELECT p.id AS postId, u.id, u.name, ${photoVersion("u.id", "avatar")} AS avatar, 1 AS host
+    FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id IN (${marks})
+    UNION ALL
+    SELECT m.post_id, u.id, u.name, ${photoVersion("u.id", "avatar")}, 0
+    FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.post_id IN (${marks})
+  `).all(...ids, ...ids)) {
+    players.get(postId).push({ id, name, avatar: photoUrl(id, "avatar", avatar), host: Boolean(host), you: id === user });
+  }
+  return rounds.map(({ scoreId, scoreCourse, scoreDate, scoreHoles, strokes, ...round }) => ({
+    ...round, own: Boolean(round.own), players: players.get(round.id),
+    score: scoreId ? { id: scoreId, course: scoreCourse, date: scoreDate, holes: scoreHoles, strokes } : null,
+  }));
+}
+
+function homeFor(db, user, now) {
   const posts = db.prepare(`
     SELECT p.id, p.course, p.date, p.time, p.holes, p.note, u.name AS host, u.id AS hostId,
            ${photoVersion("u.id", "avatar")} AS hostAvatar, ${knownCourse("lat")} AS lat, ${knownCourse("lng")} AS lng,
@@ -131,16 +167,16 @@ function getHome(db, user) {
            EXISTS(SELECT 1 FROM memberships WHERE post_id = p.id AND user_id = ?) AS joined
     FROM posts p JOIN users u ON u.id = p.user_id
     LEFT JOIN memberships m ON m.post_id = p.id
-    WHERE p.date >= ? GROUP BY p.id ORDER BY p.date, p.time, p.id
-  `).all(user ?? 0, user ?? 0, dateKey())
+    WHERE p.date || ' ' || p.time > ? GROUP BY p.id ORDER BY p.date, p.time, p.id
+  `).all(user ?? 0, user ?? 0, now)
     .map(({ hostId, hostAvatar, ...post }) => ({ ...post, hostAvatar: photoUrl(hostId, "avatar", hostAvatar) }));
-  if (!user) return { posts, profile: null, scores: null };
+  if (!user) return { posts, profile: null, scores: null, played: [] };
   const profile = golferProfile(db, user);
   delete profile.id;
   profile.unread = unreadCount(db, user);
   // Your own email, for the Settings page; other golfers never see it.
   profile.email = db.prepare("SELECT email FROM users WHERE id = ?").get(user).email;
-  return { posts, profile, scores: summarizeScores(roundsOf(db, user)) };
+  return { posts, profile, scores: summarizeScores(roundsOf(db, user)), played: playedRounds(db, user, now) };
 }
 
 function golferProfile(db, id) {
@@ -153,15 +189,22 @@ function golferProfile(db, id) {
     avatar: photoUrl(id, "avatar", golfer.avatar), cover: photoUrl(id, "cover", golfer.cover) };
 }
 
-function getRound(db, postId, user) {
+function getRound(db, postId, user, now) {
   const round = db.prepare(`
     SELECT p.id, p.course, p.date, p.time, p.holes, p.note, p.spots, p.lat, p.lng, p.user_id AS hostId,
            u.name AS host, p.user_id = ? AS own,
            p.spots - (SELECT COUNT(*) FROM memberships WHERE post_id = p.id) AS available,
-           EXISTS(SELECT 1 FROM memberships WHERE post_id = p.id AND user_id = ?) AS joined
-    FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ? AND p.date >= ?
-  `).get(user ?? 0, user ?? 0, postId, dateKey());
-  if (!round) throw new HttpError(404, "This round is no longer available.");
+           EXISTS(SELECT 1 FROM memberships WHERE post_id = p.id AND user_id = ?) AS joined,
+           p.date || ' ' || p.time <= ? AS played
+    FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?
+  `).get(user ?? 0, user ?? 0, now, postId);
+  // A played round stays visible only to the golfers who were in it.
+  if (!round || (round.played && !round.own && !round.joined)) throw new HttpError(404, "This round is no longer available.");
+  round.played = Boolean(round.played);
+  if (round.played) {
+    round.score = db.prepare("SELECT id, course, date, holes, strokes FROM scores WHERE post_id = ? AND user_id = ?")
+      .get(postId, user) ?? null;
+  }
   if (round.lat === null) {
     // Rounds posted by typing a name: use a known course with the same name, if any.
     const known = db.prepare("SELECT lat, lng FROM courses WHERE name = ? COLLATE NOCASE ORDER BY id LIMIT 1").get(round.course);
@@ -181,11 +224,11 @@ function getRound(db, postId, user) {
   return { round: details, members };
 }
 
-function changeMembership(db, postId, user, join) {
+function changeMembership(db, postId, user, join, now) {
   db.exec("BEGIN IMMEDIATE");
   try {
-    const post = db.prepare("SELECT user_id, date, spots FROM posts WHERE id = ?").get(postId);
-    if (!post || post.date < dateKey()) throw new HttpError(404, "This round is no longer available.");
+    const post = db.prepare("SELECT user_id, date, time, spots FROM posts WHERE id = ?").get(postId);
+    if (!post || post.date + " " + post.time <= now) throw new HttpError(404, "This round is no longer available.");
     if (post.user_id === user) throw new HttpError(400, "You already host this round.");
     if (join) {
       const result = db.prepare(`
@@ -228,7 +271,8 @@ function createAuthThrottle() {
   };
 }
 
-export function createApp({ database = dbPath, origin, secure = false, courseSource, regionSource } = {}) {
+// clock is for tests: it decides which rounds count as played.
+export function createApp({ database = dbPath, origin, secure = false, courseSource, regionSource, clock = () => new Date() } = {}) {
   const db = openDatabase(database);
   setupPhotos(db);
   setupMessages(db);
@@ -249,8 +293,10 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
         return;
       }
       const user = sessionUser(db, req, secure);
+      const now = teeStamp(clock());
+      const home = (id) => homeFor(db, id, now);
       if (path === API.home && req.method === "GET") {
-        respond(res, 200, getHome(db, user));
+        respond(res, 200, home(user));
         return;
       }
       if (!path.startsWith("/api/")) throw new HttpError(404, "Page not found.");
@@ -275,11 +321,11 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
           if (!await verifyPassword(password, account?.password)) throw new HttpError(401, "Email or password is incorrect.");
           accountId = account.id;
         }
-        respond(res, registering ? 201 : 200, getHome(db, accountId), newSession(db, req, accountId, secure));
+        respond(res, registering ? 201 : 200, home(accountId), newSession(db, req, accountId, secure));
         return;
       }
       if (path === API.logout && req.method === "POST") {
-        respond(res, 200, getHome(db, null), clearSession(db, req, secure));
+        respond(res, 200, home(null), clearSession(db, req, secure));
         return;
       }
       const photoPath = /^\/api\/golfers\/(\d+)\/(avatar|cover)$/.exec(path);
@@ -289,7 +335,7 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
       }
       const roundPath = /^\/api\/posts\/(\d+)$/.exec(path);
       if (roundPath && req.method === "GET") {
-        respond(res, 200, getRound(db, Number(roundPath[1]), user));
+        respond(res, 200, getRound(db, Number(roundPath[1]), user, now));
         return;
       }
       // Anyone can see stored courses and regions on the home map; only signed-in golfers trigger lookups.
@@ -338,12 +384,12 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
         db.prepare("UPDATE users SET password = ? WHERE id = ?").run(await encodePassword(password), user);
         // Sign out every other device; this one gets a fresh session.
         db.prepare("DELETE FROM sessions WHERE user_id = ?").run(user);
-        respond(res, 200, getHome(db, user), newSession(db, req, user, secure));
+        respond(res, 200, home(user), newSession(db, req, user, secure));
         return;
       }
       if (roundPath && (req.method === "PUT" || req.method === "DELETE")) {
-        await changeRound(db, req, Number(roundPath[1]), user);
-        respond(res, 200, getHome(db, user));
+        await changeRound(db, req, Number(roundPath[1]), user, now);
+        respond(res, 200, home(user));
         return;
       }
       const scorePath = /^\/api\/scores\/(\d+)$/.exec(path);
@@ -358,14 +404,14 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
             .run(score.course, score.date, score.holes, score.strokes, id, user));
         }
         if (changes === 0) throw new HttpError(404, "This score could not be found.");
-        respond(res, 200, getHome(db, user));
+        respond(res, 200, home(user));
         return;
       }
       const ownPhoto = /^\/api\/profile\/(avatar|cover)$/.exec(path);
       if (ownPhoto && (req.method === "PUT" || req.method === "DELETE")) {
         if (req.method === "PUT") savePhoto(db, user, ownPhoto[1], await readPhoto(req));
         else deletePhoto(db, user, ownPhoto[1]);
-        respond(res, 200, getHome(db, user));
+        respond(res, 200, home(user));
         return;
       }
 
@@ -379,22 +425,44 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
           .run(p.name, p.location, p.skill, p.bio, user);
       } else if (path === API.posts && req.method === "POST") {
         const p = postInput(await readJson(req));
+        notPassed(p, now);
         // Existing databases require values for the legacy town, distance and style columns.
         db.prepare(`INSERT INTO posts (user_id, course, town, distance, date, time, holes, style, spots, note, lat, lng)
                     VALUES (?, ?, '', 0, ?, ?, ?, '', ?, ?, ?, ?)`)
           .run(user, p.course, p.date, p.time, p.holes, p.spots, p.note, p.lat, p.lng);
         status = 201;
       } else if (path === API.scores && req.method === "POST") {
-        const s = scoreInput(await readJson(req));
-        db.prepare("INSERT INTO scores (user_id, course, date, holes, strokes) VALUES (?, ?, ?, ?, ?)")
-          .run(user, s.course, s.date, s.holes, s.strokes);
+        const body = await readJson(req);
+        let s;
+        let postId = null;
+        if (body.round !== undefined) {
+          // Logged from a played round: the course, date and holes come from the round.
+          if (!Number.isSafeInteger(body.round) || body.round < 1) throw new HttpError(400, "Check the round.");
+          const round = db.prepare(`
+            SELECT id, course, date, holes FROM posts p WHERE id = ? AND date || ' ' || time <= ?
+              AND (user_id = ? OR EXISTS(SELECT 1 FROM memberships WHERE post_id = p.id AND user_id = ?))
+          `).get(body.round, now, user, user);
+          if (!round) throw new HttpError(404, "This round could not be found.");
+          const strokes = body.strokes;
+          if (!Number.isSafeInteger(strokes) || strokes < round.holes || strokes > 999) {
+            throw new HttpError(400, "Check the total strokes.");
+          }
+          s = { course: round.course, date: round.date, holes: round.holes, strokes };
+          postId = round.id;
+        } else {
+          s = scoreInput(body);
+        }
+        const saved = db.prepare(`INSERT INTO scores (user_id, course, date, holes, strokes, post_id) VALUES (?, ?, ?, ?, ?, ?)
+                                  ON CONFLICT DO NOTHING RETURNING id`)
+          .get(user, s.course, s.date, s.holes, s.strokes, postId);
+        if (!saved) throw new HttpError(409, "You already logged a score for this round.");
         status = 201;
       } else if (membership && ["PUT", "DELETE"].includes(req.method)) {
-        changeMembership(db, Number(membership[1]), user, req.method === "PUT");
+        changeMembership(db, Number(membership[1]), user, req.method === "PUT", now);
       } else {
         throw new HttpError(404, "Endpoint not found.");
       }
-      respond(res, status, getHome(db, user));
+      respond(res, status, home(user));
     } catch (error) {
       if (error instanceof HttpError) respond(res, error.status, { error: error.message });
       else {

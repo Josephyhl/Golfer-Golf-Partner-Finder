@@ -7,13 +7,16 @@ import test from "node:test";
 import { API, bagCount, dateKey, emptyBag, ironRange } from "../shared/contracts.js";
 import { createApp } from "./index.js";
 
+// Tests that post rounds for today run at 5 AM Eastern, so those tee times are still ahead.
+const earlyToday = () => new Date(dateKey() + "T05:00:00-05:00");
+
 test("accounts share posts, reserve one spot, and keep scores private across restarts", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "fairway-"));
   const database = join(directory, "test.sqlite");
   let server;
   let base;
   async function start() {
-    server = createApp({ database });
+    server = createApp({ database, clock: earlyToday });
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
     base = "http://127.0.0.1:" + server.address().port;
@@ -176,7 +179,7 @@ test("guests see stored courses only; signed-in golfers fetch new areas once, so
 
 test("round details show the course location, members to signed-in golfers, and golfer profiles", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "fairway-"));
-  const server = createApp({ database: join(directory, "test.sqlite"), courseSource: async () => [] });
+  const server = createApp({ database: join(directory, "test.sqlite"), courseSource: async () => [], clock: earlyToday });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(async () => {
@@ -286,7 +289,7 @@ test("golfers can upload, see and remove photos; demo seed only fills test accou
 
 test("golfers save a bag of up to 14 clubs, shown on their golfer profile", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "fairway-"));
-  const server = createApp({ database: join(directory, "test.sqlite"), courseSource: async () => [] });
+  const server = createApp({ database: join(directory, "test.sqlite"), courseSource: async () => [], clock: earlyToday });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(async () => {
@@ -336,7 +339,7 @@ test("golfers save a bag of up to 14 clubs, shown on their golfer profile", asyn
 
 test("messages: one message until the other golfer replies, unread counts and conversations", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "fairway-"));
-  const server = createApp({ database: join(directory, "test.sqlite"), courseSource: async () => [] });
+  const server = createApp({ database: join(directory, "test.sqlite"), courseSource: async () => [], clock: earlyToday });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(async () => {
@@ -542,4 +545,70 @@ test("hosts edit and cancel rounds with notices to players; golfers edit and del
   const removed = await call(API.score(scoreId), { method: "DELETE", cookie: player });
   assert.equal(removed.payload.scores.total, 0);
   assert.equal((await call(API.score(scoreId), { method: "DELETE", cookie: player })).status, 404);
+});
+
+test("rounds move to Played at their tee time; players log one score per round from it", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "fairway-"));
+  let now = earlyToday();
+  const server = createApp({ database: join(directory, "test.sqlite"), clock: () => now });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    await rm(directory, { recursive: true, force: true });
+  });
+  const base = "http://127.0.0.1:" + server.address().port;
+  async function call(path, { method = "GET", body, cookie } = {}) {
+    const headers = { ...(body && { "Content-Type": "application/json" }), ...(cookie && { Cookie: cookie }) };
+    const response = await fetch(base + path, { method, headers, body: body && JSON.stringify(body) });
+    return { status: response.status, payload: await response.json() };
+  }
+  const register = async (name) => (await fetch(base + API.register, { method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, email: name + "@example.test", password: "test pass 1" }) })).headers.get("Set-Cookie").split(";")[0];
+
+  const host = await register("Hoster");
+  const player = await register("Player");
+  const outsider = await register("Outsider");
+  const round = { course: "Fresh Pond Golf Course", date: dateKey(), time: "09:00", holes: 18, spots: 2, note: "" };
+  const id = (await call(API.posts, { method: "POST", cookie: host, body: round })).payload.posts[0].id;
+  await call(API.join(id), { method: "PUT", cookie: player });
+  assert.deepEqual((await call(API.home, { cookie: player })).payload.played, []);
+
+  // 10 AM: the 9:00 round has been played.
+  now = new Date(dateKey() + "T10:00:00-05:00");
+  const home = (await call(API.home, { cookie: player })).payload;
+  assert.ok(!home.posts.some((post) => post.id === id));
+  assert.equal(home.played.length, 1);
+  assert.deepEqual(home.played[0].players.map(({ name, host: hosting, you }) => [name, hosting, you]),
+    [["Hoster", true, false], ["Player", false, true]]);
+  assert.equal(home.played[0].score, null);
+  assert.equal((await call(API.home, { cookie: host })).payload.played[0].own, true);
+  assert.deepEqual((await call(API.home, { cookie: outsider })).payload.played, []);
+  assert.equal((await call(API.home)).payload.played.length, 0);
+
+  // Played rounds can't be joined, edited or canceled, and only their players can open them.
+  assert.equal((await call(API.join(id), { method: "PUT", cookie: outsider })).status, 404);
+  assert.equal((await call(API.round(id), { method: "PUT", cookie: host, body: { ...round, date: dateKey() } })).status, 404);
+  assert.equal((await call(API.round(id), { method: "DELETE", cookie: host })).status, 404);
+  assert.equal((await call(API.round(id), { cookie: outsider })).status, 404);
+  const opened = (await call(API.round(id), { cookie: player })).payload.round;
+  assert.deepEqual([opened.played, opened.score], [true, null]);
+  // New rounds need a tee time that is still ahead.
+  const late = await call(API.posts, { method: "POST", cookie: host, body: { ...round, time: "08:00" } });
+  assert.deepEqual([late.status, late.payload.error], [400, "Pick a tee time that hasn't passed yet."]);
+
+  // Logging from the round takes its course, date and holes; once per golfer.
+  assert.equal((await call(API.scores, { method: "POST", cookie: player, body: { round: id, strokes: 17 } })).status, 400);
+  assert.equal((await call(API.scores, { method: "POST", cookie: outsider, body: { round: id, strokes: 90 } })).status, 404);
+  const logged = await call(API.scores, { method: "POST", cookie: player, body: { round: id, strokes: 88, course: "Elsewhere" } });
+  assert.equal(logged.status, 201);
+  const { score } = logged.payload.played[0];
+  assert.deepEqual([score.course, score.date, score.holes, score.strokes], ["Fresh Pond Golf Course", dateKey(), 18, 88]);
+  assert.equal((await call(API.round(id), { cookie: player })).payload.round.score.strokes, 88);
+  const again = await call(API.scores, { method: "POST", cookie: player, body: { round: id, strokes: 85 } });
+  assert.deepEqual([again.status, again.payload.error], [409, "You already logged a score for this round."]);
+  assert.equal((await call(API.scores, { method: "POST", cookie: host, body: { round: id, strokes: 79 } })).status, 201);
+  const removed = await call(API.score(score.id), { method: "DELETE", cookie: player });
+  assert.equal(removed.payload.played[0].score, null);
 });

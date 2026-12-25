@@ -42,5 +42,11 @@ export function openDatabase(path) {
   // Added later: the golfer's clubs as JSON (see bagInput).
   const userColumns = db.prepare("PRAGMA table_info(users)").all().map(({ name }) => name);
   if (!userColumns.includes("bag")) db.exec("ALTER TABLE users ADD COLUMN bag TEXT NOT NULL DEFAULT ''");
+  // Added later: the round a score was logged from, so each round gets one score per golfer.
+  const scoreColumns = db.prepare("PRAGMA table_info(scores)").all().map(({ name }) => name);
+  if (!scoreColumns.includes("post_id")) {
+    db.exec("ALTER TABLE scores ADD COLUMN post_id INTEGER REFERENCES posts(id) ON DELETE SET NULL");
+  }
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS scores_user_post ON scores(user_id, post_id) WHERE post_id IS NOT NULL");
   return db;
 }

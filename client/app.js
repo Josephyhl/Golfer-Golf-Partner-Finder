@@ -222,15 +222,136 @@ function renderPosts() {
   }
 }
 
+// Played rounds show 10 at a time; "Show more" adds 10.
+let playedShown = 10;
+
 function renderMyRounds() {
   const signedIn = Boolean(state.profile);
-  const joined = signedIn ? state.posts.filter((post) => post.joined) : [];
+  const upcoming = signedIn ? state.posts.filter((post) => post.joined || post.own) : [];
+  const played = signedIn ? state.played ?? [] : [];
   get("guest-my-rounds").hidden = signedIn || loading;
-  get("my-rounds-count").hidden = !signedIn;
-  get("my-rounds-count").textContent = loading ? "Loading rounds…" : loadError || roundLabel(joined.length) + " joined";
-  get("my-round-list").replaceChildren(...joined.map((post) => postCard(post, "my-round-list")));
-  get("my-rounds-empty").hidden = !signedIn || loading || Boolean(loadError) || joined.length > 0;
+  // The empty card says it when there are none, so the count only shows with rounds (or while loading).
+  get("my-rounds-count").hidden = !signedIn || (!loading && !loadError && !upcoming.length);
+  get("my-rounds-count").textContent = loading ? "Loading rounds…" : loadError || roundLabel(upcoming.length);
+  get("my-round-list").replaceChildren(...upcoming.map((post) => postCard(post, "my-round-list")));
+  get("my-rounds-empty").hidden = !signedIn || loading || Boolean(loadError) || upcoming.length > 0;
+  document.querySelectorAll("#my-rounds .round-section").forEach((section) => { section.hidden = !signedIn; });
+  get("played-count").textContent = played.length ? roundLabel(played.length) : "";
+  get("played-list").replaceChildren(...played.slice(0, playedShown).map(playedCard));
+  get("played-empty").hidden = loading || played.length > 0;
+  get("played-more").hidden = played.length <= playedShown;
+  renderScoreReminder(played);
 }
+
+get("played-more").addEventListener("click", () => {
+  playedShown += 10;
+  renderMyRounds();
+  get("played-list").children[playedShown - 10]?.querySelector("button")?.focus();
+});
+
+const roundDay = (date) => formatDate(date, { weekday: "short", month: "short", day: "numeric" });
+
+// "with Maya and Alex", from a played round's other golfers.
+function playedWith(players) {
+  const others = players.filter((player) => !player.you).map((player) => player.name.split(" ")[0]);
+  if (!others.length) return "Just you";
+  if (others.length === 1) return "with " + others[0];
+  return "with " + others.slice(0, -1).join(", ") + " and " + others.at(-1);
+}
+
+function playedCard(round) {
+  const card = document.createElement("article");
+  card.className = "card post played-card";
+  const tile = document.createElement("div");
+  tile.className = "date-tile";
+  const month = document.createElement("span");
+  month.textContent = formatDate(round.date, { month: "short" });
+  const day = document.createElement("strong");
+  day.textContent = formatDate(round.date, { day: "numeric" });
+  tile.append(month, day);
+
+  const main = document.createElement("div");
+  main.className = "post-main";
+  const top = document.createElement("div");
+  top.className = "post-top";
+  const title = document.createElement("h3");
+  const link = document.createElement("button");
+  link.type = "button";
+  link.className = "course course-link";
+  link.textContent = round.course;
+  link.setAttribute("aria-label", "View details for " + round.course);
+  title.append(link);
+  const status = document.createElement("span");
+  status.className = "status";
+  status.textContent = round.own ? "Hosted" : "Played";
+  top.append(title, status);
+  const meta = document.createElement("p");
+  meta.className = "played-meta muted";
+  meta.textContent = roundDay(round.date) + " · " + formatTime(round.time) + " ET · " + round.holes + " holes";
+
+  const bottom = document.createElement("div");
+  bottom.className = "post-bottom";
+  const people = document.createElement("div");
+  people.className = "played-with";
+  const faces = document.createElement("span");
+  faces.className = "faces";
+  faces.setAttribute("aria-hidden", "true");
+  for (const player of round.players.slice(0, 4)) {
+    const face = document.createElement("span");
+    face.className = "host-avatar";
+    fillAvatar(face, player.name, player.avatar);
+    faces.append(face);
+  }
+  const names = document.createElement("span");
+  names.className = "names";
+  names.textContent = playedWith(round.players);
+  people.append(faces, names);
+  const score = document.createElement("button");
+  score.type = "button";
+  score.className = round.score ? "secondary played-score logged" : "primary played-score";
+  score.textContent = round.score ? "You shot " + round.score.strokes : "Log score";
+  score.setAttribute("aria-label", round.score ? "Edit your score of " + round.score.strokes + " at " + round.course
+    : "Log your score at " + round.course);
+  score.addEventListener("click", () => openRoundScore(round));
+  bottom.append(people, score);
+  main.append(top, meta, bottom);
+  card.append(tile, main);
+  card.addEventListener("click", (event) => {
+    if (!event.target.closest(".played-score")) openRound(round.id);
+  });
+  return card;
+}
+
+// A gentle nudge for a round played in the last 3 days without a score; dismissals are remembered.
+const REMINDER_KEY = "fairway.dismissedScoreReminders";
+function dismissedReminders() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(REMINDER_KEY) ?? "[]"));
+  } catch {
+    return new Set();
+  }
+}
+
+function renderScoreReminder(played) {
+  const since = dateKey(new Date(Date.now() - 3 * 864e5));
+  const dismissed = dismissedReminders();
+  const round = played.find((item) => !item.score && item.date >= since && !dismissed.has(item.id));
+  const reminder = get("score-reminder");
+  reminder.hidden = !round;
+  if (!round) return;
+  reminder.round = round;
+  get("score-reminder-text").textContent = "How did it go at " + round.course + " on " + roundDay(round.date) + "?";
+}
+
+get("score-reminder-log").addEventListener("click", () => openRoundScore(get("score-reminder").round));
+get("score-reminder-close").addEventListener("click", () => {
+  const dismissed = dismissedReminders();
+  dismissed.add(get("score-reminder").round.id);
+  // Keep only recent ids; older rounds no longer qualify for a reminder anyway.
+  localStorage.setItem(REMINDER_KEY, JSON.stringify([...dismissed].slice(-30)));
+  renderMyRounds();
+  get("my-rounds-title").focus();
+});
 
 function postCard(post, listId) {
   const card = get("post-template").content.cloneNode(true);
@@ -625,11 +746,17 @@ setupDialog("bag", "edit-bag", () => {
   updateBagTotal();
 }, () => save(API.bag, "PUT", readBag(), "Bag saved."));
 
-// The score dialog logs a new round, or edits one when editingScore holds its id.
+// The score dialog logs a new round, or edits one when editingScore holds its id. Logging from a
+// played round (scoreRound) takes the course, date and holes from that round.
 let editingScore = null;
-function setScoreMode(id) {
+let scoreRound = null;
+function setScoreMode(id, round = null) {
   editingScore = id;
-  get("score-title").textContent = id ? "Edit score" : "Log a round";
+  scoreRound = round;
+  get("score-form").classList.toggle("score-linked", Boolean(round));
+  get("score-round").hidden = !round;
+  if (round) get("score-round").textContent = round.course + " · " + roundDay(round.date) + " · " + round.holes + " holes";
+  get("score-title").textContent = id ? "Edit score" : round ? "Log your score" : "Log a round";
   get("score-submit").textContent = id ? "Save changes" : "Save score";
   get("score-delete").hidden = !id;
   get("score-delete-confirm").hidden = true;
@@ -637,10 +764,12 @@ function setScoreMode(id) {
 }
 setupDialog("score", "add-score", (fields) => {
   setScoreMode(null);
+  fields.strokes.min = "9";
   fields.date.value = dateKey();
   fields.date.max = dateKey();
 }, (data) => {
   const score = { ...data, holes: Number(data.holes), strokes: Number(data.strokes) };
+  if (scoreRound) return save(API.scores, "POST", { round: scoreRound.id, strokes: score.strokes }, "Score logged.");
   return editingScore ? save(API.score(editingScore), "PUT", score, "Score updated.")
     : save(API.scores, "POST", score, "Score logged.");
 });
@@ -657,9 +786,32 @@ function openScoreEditor(game) {
   fields.date.value = game.date;
   fields.holes.value = String(game.holes);
   fields.strokes.value = String(game.strokes);
+  fields.strokes.min = "9";
   syncPickers(form);
   get("score-dialog").showModal();
 }
+// From a played round: edit the score logged from it, or log a new one with the round's details.
+function openRoundScore(round) {
+  if (round.score) {
+    openScoreEditor(round.score);
+    return;
+  }
+  if (!requireAccount()) return;
+  const form = get("score-form");
+  form.reset();
+  form.querySelector(".form-error").hidden = true;
+  setScoreMode(null, round);
+  const fields = form.elements;
+  fields.course.value = round.course;
+  fields.date.max = dateKey();
+  fields.date.value = round.date;
+  fields.holes.value = String(round.holes);
+  fields.strokes.min = String(round.holes);
+  syncPickers(form);
+  get("score-dialog").showModal();
+  fields.strokes.focus();
+}
+
 get("score-delete-start").addEventListener("click", () => {
   get("score-delete-start").hidden = true;
   get("score-delete-confirm").hidden = false;
@@ -1631,18 +1783,26 @@ async function showRoundMap(round) {
 function renderRound() {
   const { round, members } = roundView.data;
   get("round-course").textContent = round.course;
-  get("round-when").textContent = formatDate(round.date, { weekday: "short", month: "short", day: "numeric" }) +
+  get("round-when").textContent = (round.played ? "Played on " : "") + roundDay(round.date) +
     " · " + formatTime(round.time) + " ET · " + round.holes + " holes";
   get("round-note").textContent = round.note;
   get("round-spots").textContent = round.available ? round.available + (round.available === 1 ? " spot left" : " spots left") : "Full";
   get("round-members").replaceChildren(...(members ?? []).map(memberRow));
   get("round-members").hidden = !members;
   get("round-members-guest").hidden = Boolean(members);
+  // A played round is read-only: no spots, joining or host changes; just your score.
+  get("round-spots").hidden = round.played;
+  get("round-score").hidden = !round.played;
+  if (round.played) {
+    get("round-score-text").textContent = round.score ? "You shot " + round.score.strokes : "How did it go?";
+    get("round-score-button").textContent = round.score ? "Edit score" : "Log score";
+    get("round-score-button").className = round.score ? "secondary" : "primary";
+  }
   const join = get("round-join");
-  join.hidden = Boolean(round.own);
+  join.hidden = Boolean(round.own || round.played);
   join.textContent = round.joined ? "Leave round" : round.available ? "Join round" : "Round is full";
   join.disabled = Boolean(!round.joined && !round.available);
-  get("host-actions").hidden = !round.own;
+  get("host-actions").hidden = !round.own || round.played;
   get("cancel-confirm").hidden = true;
   get("round-message").hidden = Boolean(round.own);
   get("round-message").textContent = "Message " + round.host;
@@ -1775,6 +1935,11 @@ get("golfer-back").addEventListener("click", () => {
   get("golfer-view").hidden = true;
   get("round-view").hidden = false;
   get("round-members").querySelector(".member")?.focus();
+});
+get("round-score-button").addEventListener("click", () => {
+  const { round } = roundView.data;
+  get("round-dialog").close();
+  openRoundScore({ ...round, score: round.score ?? null });
 });
 get("round-dialog").querySelectorAll(".close").forEach((button) => {
   button.addEventListener("click", () => get("round-dialog").close());

@@ -24,7 +24,7 @@
         </div>
         <nav class="nav-menu" id="nav-menu" aria-label="Main navigation">
           <a id="discover-link" href="#rounds" aria-current="page"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.1-7-11.5a7 7 0 0 1 14 0C19 14.9 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span class="nav-text"><strong>Discover</strong><small>Courses and rounds near you</small></span></a>
-          <a id="my-rounds-link" href="#my-rounds"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span class="nav-text"><strong>My rounds</strong><small>Rounds you have joined</small></span></a>
+          <a id="my-rounds-link" href="#my-rounds"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span class="nav-text"><strong>My rounds</strong><small>Upcoming and played rounds</small></span></a>
           <a id="messages-link" href="#messages"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4.5 3.5V17.5H4a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1z"/></svg><span class="nav-text"><strong>Messages</strong><small>Chat with other golfers</small></span><span class="nav-badge" id="nav-unread" hidden></span></a>
           <a id="profile-link" href="#profile"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg><span class="nav-text"><strong>My profile</strong><small>Scores, bag and photos</small></span></a>
           <a id="settings-link" href="#settings"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="nav-text"><strong>Settings</strong><small>Account, location and sign out</small></span></a>
@@ -77,16 +77,30 @@
   </section>
 </main>
 <main class="shell" id="my-rounds" aria-labelledby="my-rounds-title" hidden>
-    <div class="section-head"><div><h1 id="my-rounds-title">My rounds</h1><p>Upcoming rounds you have joined.</p></div></div>
+    <div class="section-head"><div><h1 id="my-rounds-title" tabindex="-1">My rounds</h1><p>Rounds you're hosting or joined, and the ones you've played.</p></div></div>
     <section class="card" id="guest-my-rounds" hidden>
-      <p>Sign in to see the rounds you have joined.</p>
+      <p>Sign in to see your rounds.</p>
       <button type="button" class="primary" id="my-rounds-signin">Sign in</button>
     </section>
-    <p class="result-count" id="my-rounds-count" aria-live="polite"></p>
-    <div class="posts" id="my-round-list"></div>
-    <section class="card empty-rounds" id="my-rounds-empty" hidden>
-      <p>You haven't joined any upcoming rounds yet.</p>
-      <a class="primary" href="#rounds">Find a round</a>
+    <section class="card score-reminder" id="score-reminder" aria-labelledby="score-reminder-text" hidden>
+      <span class="score-reminder-icon" aria-hidden="true">⛳</span>
+      <p id="score-reminder-text"></p>
+      <button type="button" class="primary" id="score-reminder-log">Log score</button>
+      <button type="button" class="close" id="score-reminder-close" aria-label="Dismiss reminder">×</button>
+    </section>
+    <section class="round-section" aria-labelledby="upcoming-title">
+      <div class="list-head"><h2 id="upcoming-title">Upcoming</h2><p class="result-count" id="my-rounds-count" aria-live="polite"></p></div>
+      <div class="posts" id="my-round-list"></div>
+      <section class="card empty-rounds" id="my-rounds-empty" hidden>
+        <p>You have no upcoming rounds.</p>
+        <a class="primary" href="#rounds">Find a round</a>
+      </section>
+    </section>
+    <section class="round-section" id="played-section" aria-labelledby="played-title" hidden>
+      <div class="list-head"><h2 id="played-title">Played</h2><p class="result-count" id="played-count"></p></div>
+      <div class="posts" id="played-list"></div>
+      <p class="card muted" id="played-empty" hidden>Rounds move here after their tee time, so you can log your score.</p>
+      <button type="button" class="secondary played-more" id="played-more" hidden>Show more</button>
     </section>
 </main>
 <main class="shell" id="settings" aria-labelledby="settings-page-title" hidden>
@@ -240,6 +254,10 @@
     <div class="round-members-head"><h3>Players</h3><span class="status" id="round-spots"></span></div>
     <ul class="members" id="round-members"></ul>
     <p class="muted" id="round-members-guest" hidden>Sign in to see who's playing.</p>
+    <div class="round-score" id="round-score" hidden>
+      <p id="round-score-text"></p>
+      <button type="button" class="primary" id="round-score-button"></button>
+    </div>
     <p class="form-error" id="round-error" role="alert" hidden></p>
     <button type="button" class="primary round-join" id="round-join"></button>
     <button type="button" class="secondary round-message" id="round-message">Message host</button>
@@ -360,9 +378,10 @@
 <dialog id="score-dialog">
   <form id="score-form">
     <div class="dialog-heading"><h2 id="score-title">Log a round</h2><button type="button" class="close" aria-label="Close">×</button></div>
-    <label>Course<input name="course" required maxlength="80"></label>
-    <label>Date played<input name="date" type="date" required></label>
-    <div class="form-row"><label>Holes<select name="holes"><option value="9">9 holes</option><option value="18">18 holes</option></select></label>
+    <p class="score-round muted" id="score-round" hidden></p>
+    <label class="score-detail">Course<input name="course" required maxlength="80"></label>
+    <label class="score-detail">Date played<input name="date" type="date" required></label>
+    <div class="form-row"><label class="score-detail">Holes<select name="holes"><option value="9">9 holes</option><option value="18">18 holes</option></select></label>
       <label>Total strokes<input name="strokes" type="number" min="9" max="999" step="1" required></label></div>
     <p class="form-error" role="alert" hidden></p>
     <button type="submit" class="primary" id="score-submit">Save score</button>

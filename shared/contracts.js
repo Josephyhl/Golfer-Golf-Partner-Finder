@@ -66,6 +66,17 @@ export function dateKey(date = new Date()) {
   return [parts.year, parts.month, parts.day].join("-");
 }
 
+const easternClock = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+
+// "2026-12-24 14:05" in Eastern time. A round whose "date time" is at or before this has been played.
+export function teeStamp(date = new Date()) {
+  const parts = Object.fromEntries(easternClock.formatToParts(date).map(({ type, value }) => [type, value]));
+  return parts.year + "-" + parts.month + "-" + parts.day + " " + parts.hour + ":" + parts.minute;
+}
+
 export function scoreSummary(rounds, holes) {
   const scores = rounds.filter((round) => round.holes === holes);
   return {
