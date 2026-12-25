@@ -6,6 +6,33 @@ export const TEE_TIMES = Array.from({ length: 61 }, (_, i) => {
   return String(Math.floor(minutes / 60)).padStart(2, "0") + ":" + String(minutes % 60).padStart(2, "0");
 });
 
+// What's in the bag: club choices for each part of a golfer's set.
+export const BAG = {
+  woods: ["Driver", "2W", "3W", "4W", "5W", "7W", "9W"],
+  hybrids: ["2H", "3H", "4H", "5H", "6H", "7H"],
+  irons: ["2", "3", "4", "5", "6", "7", "8", "9", "PW"],
+  wedges: [46, 48, 50, 52, 54, 56, 58, 60, 62, 64],
+  maxClubs: 14,
+};
+export const emptyBag = () => ({ woods: [], hybrids: [], irons: { clubs: [], brand: "", model: "" }, wedges: [], putter: null });
+
+export function bagCount(bag) {
+  return bag.woods.length + bag.hybrids.length + bag.irons.clubs.length + bag.wedges.length + (bag.putter ? 1 : 0);
+}
+
+// "5–PW" for a run of irons, "4, 6–9" when there are gaps.
+export function ironRange(clubs) {
+  const order = BAG.irons;
+  const sorted = [...clubs].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  const runs = [];
+  for (const club of sorted) {
+    const last = runs.at(-1);
+    if (last && order.indexOf(club) === order.indexOf(last.at(-1)) + 1) last.push(club);
+    else runs.push([club]);
+  }
+  return runs.map((run) => run.length > 2 ? run[0] + "–" + run.at(-1) : run.join(", ")).join(", ");
+}
+
 export const API = {
   home: "/api/home",
   register: "/api/auth/register",
@@ -19,6 +46,7 @@ export const API = {
   round: (id) => "/api/posts/" + encodeURIComponent(id),
   golfer: (id) => "/api/golfers/" + encodeURIComponent(id),
   photo: (kind) => "/api/profile/" + kind,
+  bag: "/api/profile/bag",
 };
 
 const easternDate = new Intl.DateTimeFormat("en-US", {

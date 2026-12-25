@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { API, dateKey } from "../shared/contracts.js";
+import { API, bagCount, dateKey, emptyBag, ironRange } from "../shared/contracts.js";
 import { createApp } from "./index.js";
 
 test("accounts share posts, reserve one spot, and keep scores private across restarts", async (t) => {
@@ -211,7 +211,7 @@ test("round details show the course location, members to signed-in golfers, and 
   const hostId = seen.members[0].id;
   assert.equal((await call(API.golfer(hostId))).status, 401);
   const profile = (await call(API.golfer(hostId), { cookie: player })).payload.golfer;
-  assert.deepEqual(Object.keys(profile).sort(), ["avatar", "bio", "cover", "id", "location", "name", "skill"]);
+  assert.deepEqual(Object.keys(profile).sort(), ["avatar", "bag", "bio", "cover", "id", "location", "name", "skill"]);
   assert.equal(profile.name, "Hosty");
   assert.equal((await call(API.golfer(9999), { cookie: player })).status, 404);
 });
@@ -265,4 +265,54 @@ test("golfers can upload, see and remove photos; demo seed only fills test accou
   assert.equal(untouched.profile.bio, "");
   assert.equal(untouched.profile.avatar, null);
   assert.equal(untouched.scores.total, 0);
+});
+
+test("golfers save a bag of up to 14 clubs, shown on their golfer profile", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "fairway-"));
+  const server = createApp({ database: join(directory, "test.sqlite"), courseSource: async () => [] });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    await rm(directory, { recursive: true, force: true });
+  });
+  const base = "http://127.0.0.1:" + server.address().port;
+  const register = async (name) => (await fetch(base + API.register, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, email: name + "@example.test", password: "1" }) })).headers.get("Set-Cookie").split(";")[0];
+  const owner = await register("Owner");
+  const viewer = await register("Viewer");
+  const putBag = (bag) => fetch(base + API.bag, { method: "PUT", headers: { Cookie: owner, "Content-Type": "application/json" },
+    body: JSON.stringify(bag) });
+
+  const fresh = await (await fetch(base + API.home, { headers: { Cookie: owner } })).json();
+  assert.deepEqual(fresh.profile.bag, emptyBag());
+  const bag = {
+    woods: [{ club: "3W", brand: "Ping", model: "G430" }, { club: "Driver", brand: " Ping ", model: "G430 Max" }],
+    hybrids: [{ club: "4H", brand: "", model: "" }],
+    irons: { clubs: ["PW", "5", "6", "7", "8", "9"], brand: "Titleist", model: "T150" },
+    wedges: [{ loft: 56, brand: "Vokey", model: "SM10" }, { loft: 50, brand: "Vokey", model: "SM10" }],
+    putter: { brand: "Odyssey", model: "#7" },
+  };
+  const saved = await (await putBag(bag)).json();
+  assert.deepEqual(saved.profile.bag.woods.map(({ club, brand }) => club + " " + brand), ["Driver Ping", "3W Ping"]);
+  assert.deepEqual(saved.profile.bag.irons.clubs, ["5", "6", "7", "8", "9", "PW"]);
+  assert.deepEqual(saved.profile.bag.wedges.map(({ loft }) => loft), [50, 56]);
+  assert.equal(bagCount(saved.profile.bag), 12);
+  assert.equal(ironRange(saved.profile.bag.irons.clubs), "5–PW");
+  assert.equal(ironRange(["4", "6", "7", "8"]), "4, 6–8");
+
+  assert.equal((await putBag({ ...bag, woods: [bag.woods[0], bag.woods[0]] })).status, 400);
+  assert.equal((await putBag({ ...bag, wedges: [{ loft: 57 }] })).status, 400);
+  const tooMany = await putBag({ ...bag, hybrids: [{ club: "3H" }, { club: "4H" }, { club: "5H" }, { club: "6H" }] });
+  assert.equal(tooMany.status, 400);
+  assert.match((await tooMany.json()).error, /14 clubs/);
+
+  const home = await (await fetch(base + API.home, { headers: { Cookie: viewer } })).json();
+  assert.deepEqual(home.profile.bag, emptyBag());
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(join(directory, "test.sqlite"), { readOnly: true });
+  const id = db.prepare("SELECT id FROM users WHERE name = 'Owner'").get().id;
+  db.close();
+  const profile = await (await fetch(base + API.golfer(id), { headers: { Cookie: viewer } })).json();
+  assert.deepEqual(profile.golfer.bag, saved.profile.bag);
 });

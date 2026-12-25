@@ -39,5 +39,8 @@ export function openDatabase(path) {
   // Added later: where the round's course is, when the host picked it on the map.
   const postColumns = db.prepare("PRAGMA table_info(posts)").all().map(({ name }) => name);
   if (!postColumns.includes("lat")) db.exec("ALTER TABLE posts ADD COLUMN lat REAL; ALTER TABLE posts ADD COLUMN lng REAL;");
+  // Added later: the golfer's clubs as JSON (see bagInput).
+  const userColumns = db.prepare("PRAGMA table_info(users)").all().map(({ name }) => name);
+  if (!userColumns.includes("bag")) db.exec("ALTER TABLE users ADD COLUMN bag TEXT NOT NULL DEFAULT ''");
   return db;
 }

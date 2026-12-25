@@ -71,10 +71,14 @@ Done:
   and a cover image (cropped in the browser to 400×400 and 1500×500, stored in
   SQLite). Change them from the profile card or Edit profile. Photos show in
   the header, round cards, player lists and profiles.
+- What's in the bag: beside My profile, a card lists the golfer's woods,
+  hybrids, iron set (one brand and model, e.g. "5–PW Titleist T200"), wedges by
+  loft and putter, with brand and model. Edit bag enforces the 14-club limit.
 - Golfer profiles (from a round's player list) show the cover, photo, skill,
-  bio, 9- and 18-hole averages, rounds logged and the five most recent games.
+  bio, 9- and 18-hole averages, rounds logged, the five most recent games and
+  the bag.
 - Demo data: `npm run seed:demo` fills accounts whose email ends in
-  `@example.test` with sample bios, photos (`server/demo/`) and game records.
+  `@example.test` with sample bios, photos (`server/demo/`), bags and game records.
   Other accounts are never changed.
 - Scores: log a round; recent five games, 9-hole and 18-hole averages, and the
   five most-played courses with best score.

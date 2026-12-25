@@ -1,4 +1,4 @@
-import { API, dateKey, HOLES, TEE_TIMES } from "./shared/contracts.js";
+import { API, BAG, bagCount, dateKey, emptyBag, HOLES, ironRange, TEE_TIMES } from "./shared/contracts.js";
 import * as maplibregl from "./vendor/maplibre-gl.mjs";
 import { enhanceDate, enhanceSelect, syncPickers } from "./pickers.js";
 
@@ -108,6 +108,45 @@ function gameRow(game) {
   return row;
 }
 
+const bagGroups = [
+  ["Woods", (bag) => bag.woods.map((club) => [club.club, club])],
+  ["Hybrids", (bag) => bag.hybrids.map((club) => [club.club, club])],
+  ["Irons", (bag) => bag.irons.clubs.length ? [[ironRange(bag.irons.clubs), bag.irons]] : []],
+  ["Wedges", (bag) => bag.wedges.map((club) => [club.loft + "°", club])],
+  ["Putter", (bag) => bag.putter ? [["Putter", bag.putter]] : []],
+];
+
+// Lists a bag's clubs by group; returns how many clubs it holds.
+function renderBag(container, bag) {
+  container.replaceChildren(...bagGroups.flatMap(([title, rows]) => {
+    const items = rows(bag);
+    if (!items.length) return [];
+    const group = document.createElement("div");
+    group.className = "bag-group";
+    const heading = document.createElement("h4");
+    heading.textContent = title;
+    const list = document.createElement("ul");
+    list.append(...items.map(([label, { brand, model }]) => {
+      const item = document.createElement("li");
+      const badge = document.createElement("span");
+      badge.className = "club-badge";
+      badge.textContent = label;
+      const name = document.createElement("span");
+      name.className = "club-name";
+      name.textContent = [brand, model].filter(Boolean).join(" ");
+      if (!name.textContent) {
+        name.textContent = "Brand not set";
+        name.classList.add("muted");
+      }
+      item.append(badge, name);
+      return item;
+    }));
+    group.append(heading, list);
+    return [group];
+  }));
+  return bagCount(bag);
+}
+
 function showTags(container, labels) {
   container.replaceChildren(...labels.map((label) => {
     const tag = document.createElement("span");
@@ -198,8 +237,13 @@ function renderProfile() {
   document.querySelector(".profile-card").hidden = !profile;
   document.querySelector(".score-card").hidden = !profile;
   get("top-courses").hidden = !profile;
+  get("bag-card").hidden = !profile;
   if (!profile) return;
   fillAvatar(get("avatar"), profile.name, profile.avatar);
+  const clubs = renderBag(get("bag-list"), profile.bag);
+  get("bag-count").textContent = clubs + (clubs === 1 ? " club" : " clubs") + " of " + BAG.maxClubs;
+  get("bag-count").hidden = clubs === 0;
+  get("bag-empty").hidden = clubs > 0;
   showCover(get("profile-cover"), profile.cover);
   renderPhotoEditor();
   get("profile-name").textContent = profile.name;
@@ -399,6 +443,22 @@ setupDialog("profile", "edit-profile", (fields) => {
   photoError("");
   renderPhotoEditor();
 }, (data) => save(API.profile, "PUT", data, "Profile saved."));
+
+setupDialog("bag", "edit-bag", () => {
+  const { bag } = state.profile;
+  for (const section of document.querySelectorAll("#bag-form [data-kind]")) {
+    section.querySelectorAll(".club-row").forEach(removeRow);
+    for (const club of bag[section.dataset.kind]) clubRow(section, club);
+  }
+  for (const chip of document.querySelectorAll("#iron-chips .iron-chip")) {
+    chip.setAttribute("aria-pressed", String(bag.irons.clubs.includes(chip.dataset.club)));
+  }
+  get("iron-brand").value = bag.irons.brand;
+  get("iron-model").value = bag.irons.model;
+  get("putter-brand").value = bag.putter?.brand ?? "";
+  get("putter-model").value = bag.putter?.model ?? "";
+  updateBagTotal();
+}, () => save(API.bag, "PUT", readBag(), "Bag saved."));
 
 setupDialog("score", "add-score", (fields) => {
   fields.date.value = dateKey();
@@ -643,6 +703,102 @@ document.querySelectorAll("[data-remove]").forEach((button) => button.addEventLi
   }
 }));
 
+// ---- Edit bag ----
+const bagChoices = { woods: BAG.woods, hybrids: BAG.hybrids, wedges: BAG.wedges };
+const clubLabel = (kind, value) => kind === "wedges" ? value + "°" : value;
+
+function removeRow(row) {
+  const trigger = row.querySelector(".picker-trigger");
+  document.getElementById(trigger?.getAttribute("aria-controls"))?.remove();
+  row.remove();
+}
+
+function clubRow(section, club = {}) {
+  const { kind, field } = section.dataset;
+  const row = document.createElement("div");
+  row.className = "club-row";
+  const used = [...section.querySelectorAll("select")].map((select) => select.value);
+  const choice = club[field] ?? bagChoices[kind].find((value) => !used.includes(String(value)));
+  const select = document.createElement("select");
+  select.setAttribute("aria-label", kind === "wedges" ? "Loft" : "Club");
+  select.append(...bagChoices[kind].map((value) => new Option(clubLabel(kind, value), value)));
+  select.value = choice;
+  const brand = document.createElement("input");
+  brand.placeholder = "Brand";
+  brand.maxLength = 30;
+  brand.value = club.brand ?? "";
+  brand.setAttribute("aria-label", "Brand");
+  const model = document.createElement("input");
+  model.placeholder = "Model";
+  model.maxLength = 40;
+  model.value = club.model ?? "";
+  model.setAttribute("aria-label", "Model");
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "close remove-club";
+  remove.setAttribute("aria-label", "Remove club");
+  remove.textContent = "×";
+  remove.addEventListener("click", () => {
+    removeRow(row);
+    updateBagTotal();
+  });
+  row.append(select, brand, model, remove);
+  section.querySelector(".club-rows").append(row);
+  enhanceSelect(select);
+  return row;
+}
+
+function readBag() {
+  const bag = emptyBag();
+  for (const section of document.querySelectorAll("#bag-form [data-kind]")) {
+    const { kind, field } = section.dataset;
+    bag[kind] = [...section.querySelectorAll(".club-row")].map((row) => {
+      const [brand, model] = row.querySelectorAll("input");
+      const value = row.querySelector("select").value;
+      return { [field]: kind === "wedges" ? Number(value) : value, brand: brand.value.trim(), model: model.value.trim() };
+    });
+  }
+  bag.irons = {
+    clubs: [...document.querySelectorAll("#iron-chips [aria-pressed=true]")].map((chip) => chip.dataset.club),
+    brand: get("iron-brand").value.trim(), model: get("iron-model").value.trim(),
+  };
+  const putter = { brand: get("putter-brand").value.trim(), model: get("putter-model").value.trim() };
+  bag.putter = putter.brand || putter.model ? putter : null;
+  return bag;
+}
+
+function updateBagTotal() {
+  const bag = readBag();
+  const count = bagCount(bag);
+  const total = get("bag-total");
+  total.textContent = count + " of " + BAG.maxClubs + " clubs" + (count > BAG.maxClubs ? " — remove " + (count - BAG.maxClubs) : "");
+  total.classList.toggle("over", count > BAG.maxClubs);
+  for (const section of document.querySelectorAll("#bag-form [data-kind]")) {
+    section.querySelector(".add-club").disabled = section.querySelectorAll(".club-row").length >= bagChoices[section.dataset.kind].length;
+  }
+}
+
+get("iron-chips").append(...BAG.irons.map((club) => {
+  const chip = document.createElement("button");
+  chip.type = "button";
+  chip.className = "iron-chip";
+  chip.dataset.club = club;
+  chip.textContent = club;
+  chip.setAttribute("aria-pressed", "false");
+  chip.addEventListener("click", () => {
+    chip.setAttribute("aria-pressed", String(chip.getAttribute("aria-pressed") !== "true"));
+    updateBagTotal();
+  });
+  return chip;
+}));
+document.querySelectorAll("#bag-form .add-club").forEach((button) => button.addEventListener("click", () => {
+  const row = clubRow(button.closest("[data-kind]"));
+  row.querySelector("input").focus();
+  updateBagTotal();
+}));
+get("bag-form").addEventListener("input", updateBagTotal);
+get("bag-form").addEventListener("change", updateBagTotal);
+
 const roundView = { id: null, map: null, marker: null, data: null };
 
 function memberRow(member) {
@@ -752,6 +908,9 @@ async function openGolfer(id) {
     get("golfer-total").textContent = scores.total;
     get("golfer-games").replaceChildren(...scores.recentRounds.map(gameRow));
     get("golfer-games").hidden = scores.recentRounds.length === 0;
+    const clubs = renderBag(get("golfer-bag"), golfer.bag);
+    get("golfer-bag").hidden = clubs === 0;
+    get("golfer-bag-empty").hidden = clubs > 0;
     get("golfer-games-empty").hidden = scores.recentRounds.length > 0;
     get("golfer-name").textContent = golfer.name;
     get("golfer-location").textContent = golfer.location;

@@ -13,6 +13,30 @@ const personas = [
   { location: "Newton, MA", skill: "Intermediate", bio: "Twilight rounds after work are my favorite. Usually ride a cart, always fix my ball marks.", base: [46, 95] },
   { location: "Dorchester, MA", skill: "Beginner", bio: "New to Boston and looking for a regular group. I play mostly at Franklin Park and the range in Quincy.", base: [55, 112] },
 ];
+const w = (club, brand, model) => ({ club, brand, model });
+const wedge = (loft, brand, model) => ({ loft, brand, model });
+const bags = [
+  { woods: [w("Driver", "TaylorMade", "Qi10"), w("3W", "TaylorMade", "Qi10")], hybrids: [w("4H", "TaylorMade", "Qi10 Rescue")],
+    irons: { clubs: ["5", "6", "7", "8", "9", "PW"], brand: "Titleist", model: "T200" },
+    wedges: [wedge(50, "Titleist", "Vokey SM10"), wedge(54, "Titleist", "Vokey SM10"), wedge(58, "Titleist", "Vokey SM10")],
+    putter: { brand: "Odyssey", model: "White Hot OG #7" } },
+  { woods: [w("Driver", "Callaway", "Paradym Ai Smoke"), w("5W", "Callaway", "Paradym Ai Smoke")], hybrids: [w("4H", "Callaway", "Paradym Ai Smoke"), w("5H", "Callaway", "Paradym Ai Smoke")],
+    irons: { clubs: ["6", "7", "8", "9", "PW"], brand: "Callaway", model: "Paradym Ai Smoke" },
+    wedges: [wedge(52, "Cleveland", "CBX 4 ZipCore"), wedge(56, "Cleveland", "CBX 4 ZipCore")],
+    putter: { brand: "Odyssey", model: "Ai-ONE Rossie" } },
+  { woods: [w("Driver", "Titleist", "TSR3"), w("3W", "Titleist", "TSR2")], hybrids: [],
+    irons: { clubs: ["3", "4", "5", "6", "7", "8", "9", "PW"], brand: "Mizuno", model: "Pro 243" },
+    wedges: [wedge(50, "Titleist", "Vokey SM10"), wedge(54, "Titleist", "Vokey SM10"), wedge(60, "Titleist", "Vokey SM10")],
+    putter: { brand: "Scotty Cameron", model: "Special Select Newport 2" } },
+  { woods: [w("Driver", "Ping", "G430 Max"), w("3W", "Ping", "G430 Max"), w("5W", "Ping", "G430 Max")], hybrids: [w("4H", "Ping", "G430")],
+    irons: { clubs: ["5", "6", "7", "8", "9", "PW"], brand: "Ping", model: "i530" },
+    wedges: [wedge(50, "Ping", "s159"), wedge(56, "Ping", "s159")],
+    putter: { brand: "Ping", model: "PLD Anser" } },
+  { woods: [w("Driver", "Cobra", "Darkspeed Max")], hybrids: [w("5H", "Cobra", "Darkspeed")],
+    irons: { clubs: ["6", "7", "8", "9", "PW"], brand: "Cobra", model: "Darkspeed" },
+    wedges: [wedge(56, "Cleveland", "Smart Sole 4")],
+    putter: { brand: "Odyssey", model: "Tri-Hot 5K Two" } },
+];
 const courses = ["Fresh Pond Golf Course", "William J. Devine Golf Course", "Newton Commonwealth Golf Course",
   "George Wright Golf Course", "Brookline Golf Club at Putterham", "Ponkapoag Golf Course", "Leo J. Martin Memorial Golf Course"];
 
@@ -26,8 +50,8 @@ export function seedDemo(db) {
   const users = db.prepare("SELECT id, name FROM users WHERE email LIKE '%@example.test' ORDER BY id").all();
   users.forEach((user, index) => {
     const persona = personas[index % personas.length];
-    db.prepare("UPDATE users SET location = ?, skill = ?, bio = ? WHERE id = ?")
-      .run(persona.location, persona.skill, persona.bio, user.id);
+    db.prepare("UPDATE users SET location = ?, skill = ?, bio = ?, bag = ? WHERE id = ?")
+      .run(persona.location, persona.skill, persona.bio, JSON.stringify(bags[index % bags.length]), user.id);
     db.prepare("DELETE FROM scores WHERE user_id = ?").run(user.id);
     const insert = db.prepare("INSERT INTO scores (user_id, course, date, holes, strokes) VALUES (?, ?, ?, ?, ?)");
     for (let game = 0; game < 8; game++) {

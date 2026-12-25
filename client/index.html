@@ -76,6 +76,8 @@
       <p>Sign in to create your golfer profile and track your scores.</p>
       <button type="button" class="primary" id="profile-signin">Sign in</button>
     </section>
+    <div class="profile-layout">
+    <div class="profile-main">
     <section class="card profile-card" hidden>
       <div class="cover" id="profile-cover"><button type="button" class="photo-chip" data-photo="cover">
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
@@ -105,6 +107,16 @@
       <ol id="course-ranking"></ol>
       <p class="muted" id="course-ranking-empty">Log a round to start your course ranking.</p>
     </section>
+    </div>
+    <aside class="profile-side">
+      <section class="card bag-card" id="bag-card" aria-labelledby="bag-title" hidden>
+        <div class="bag-head"><h3 id="bag-title">What's in the bag</h3><button type="button" class="text-button" id="edit-bag">Edit bag</button></div>
+        <p class="muted bag-count" id="bag-count"></p>
+        <div class="bag-list" id="bag-list"></div>
+        <p class="muted" id="bag-empty" hidden>Add the clubs you carry so playing partners can see your setup.</p>
+      </section>
+    </aside>
+    </div>
 </main>
 <footer class="shell">Fairway Club <span>Greater Boston</span></footer>
 <template id="post-template">
@@ -147,8 +159,32 @@
       <h3 class="golfer-games-title">Recent games</h3>
       <ul class="golfer-games" id="golfer-games"></ul>
       <p class="muted" id="golfer-games-empty" hidden>No games logged yet.</p>
+      <h3 class="golfer-games-title">What's in the bag</h3>
+      <div class="bag-list" id="golfer-bag"></div>
+      <p class="muted" id="golfer-bag-empty" hidden>No clubs added yet.</p>
     </div>
   </div>
+</dialog>
+<dialog id="bag-dialog">
+  <form id="bag-form" novalidate>
+    <div class="dialog-heading"><h2>Edit bag</h2><button type="button" class="close" aria-label="Close">×</button></div>
+    <p class="bag-total" id="bag-total" aria-live="polite"></p>
+    <fieldset class="bag-section" data-kind="woods" data-field="club"><legend>Woods</legend>
+      <div class="club-rows"></div><button type="button" class="text-button add-club">+ Add wood</button></fieldset>
+    <fieldset class="bag-section" data-kind="hybrids" data-field="club"><legend>Hybrids</legend>
+      <div class="club-rows"></div><button type="button" class="text-button add-club">+ Add hybrid</button></fieldset>
+    <fieldset class="bag-section"><legend>Irons <span class="muted">(one set)</span></legend>
+      <div class="iron-chips" id="iron-chips" role="group" aria-label="Irons in the set"></div>
+      <div class="form-row"><label>Brand<input id="iron-brand" maxlength="30" placeholder="e.g. Titleist"></label>
+        <label>Model<input id="iron-model" maxlength="40" placeholder="e.g. T150"></label></div></fieldset>
+    <fieldset class="bag-section" data-kind="wedges" data-field="loft"><legend>Wedges</legend>
+      <div class="club-rows"></div><button type="button" class="text-button add-club">+ Add wedge</button></fieldset>
+    <fieldset class="bag-section"><legend>Putter</legend>
+      <div class="form-row"><label>Brand<input id="putter-brand" maxlength="30" placeholder="e.g. Odyssey"></label>
+        <label>Model<input id="putter-model" maxlength="40" placeholder="e.g. White Hot OG #7"></label></div></fieldset>
+    <p class="form-error" role="alert" hidden></p>
+    <button type="submit" class="primary">Save bag</button>
+  </form>
 </dialog>
 <dialog id="profile-dialog">
   <form id="profile-form">

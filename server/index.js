@@ -1,12 +1,12 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { API, dateKey, HOLES, scoreSummary } from "../shared/contracts.js";
+import { API, dateKey, emptyBag, HOLES, scoreSummary } from "../shared/contracts.js";
 import { clearSession, encodePassword, newSession, sessionUser, verifyPassword } from "./auth.js";
 import { createCourseFinder } from "./courses.js";
 import { openDatabase } from "./data.js";
 import { deletePhoto, photoUrl, photoVersion, readPhoto, savePhoto, sendPhoto, setupPhotos } from "./photos.js";
-import { credentials, HttpError, postInput, profileInput, scoreInput } from "./validation.js";
+import { bagInput, credentials, HttpError, postInput, profileInput, scoreInput } from "./validation.js";
 
 const assets = new Map([
   ["/", ["../client/index.html", "text/html; charset=utf-8"]],
@@ -87,11 +87,12 @@ function getHome(db, user) {
 
 function golferProfile(db, id) {
   const golfer = db.prepare(`
-    SELECT id, name, location, skill, bio, ${photoVersion("id", "avatar")} AS avatar, ${photoVersion("id", "cover")} AS cover
+    SELECT id, name, location, skill, bio, bag, ${photoVersion("id", "avatar")} AS avatar, ${photoVersion("id", "cover")} AS cover
     FROM users WHERE id = ?
   `).get(id);
   if (!golfer) return null;
-  return { ...golfer, avatar: photoUrl(id, "avatar", golfer.avatar), cover: photoUrl(id, "cover", golfer.cover) };
+  return { ...golfer, bag: golfer.bag ? JSON.parse(golfer.bag) : emptyBag(),
+    avatar: photoUrl(id, "avatar", golfer.avatar), cover: photoUrl(id, "cover", golfer.cover) };
 }
 
 function getRound(db, postId, user) {
@@ -261,7 +262,9 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
 
       let status = 200;
       const membership = /^\/api\/posts\/(\d+)\/membership$/.exec(path);
-      if (path === API.profile && req.method === "PUT") {
+      if (path === API.bag && req.method === "PUT") {
+        db.prepare("UPDATE users SET bag = ? WHERE id = ?").run(JSON.stringify(bagInput(await readJson(req))), user);
+      } else if (path === API.profile && req.method === "PUT") {
         const p = profileInput(await readJson(req));
         db.prepare("UPDATE users SET name = ?, location = ?, skill = ?, bio = ? WHERE id = ?")
           .run(p.name, p.location, p.skill, p.bio, user);

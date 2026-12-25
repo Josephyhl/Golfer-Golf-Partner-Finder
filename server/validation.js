@@ -1,4 +1,4 @@
-import { dateKey, HOLES, SKILLS, TEE_TIMES } from "../shared/contracts.js";
+import { BAG, bagCount, dateKey, HOLES, SKILLS, TEE_TIMES } from "../shared/contracts.js";
 
 export class HttpError extends Error {
   constructor(status, message) {
@@ -71,6 +71,44 @@ function location(data) {
     invalid("course location");
   }
   return { lat, lng };
+}
+
+function clubName(data, key, max) {
+  const value = data[key] ?? "";
+  if (typeof value !== "string" || value.trim().length > max) invalid("bag");
+  return value.trim();
+}
+
+function clubList(data, key, choices, field) {
+  const list = data[key] ?? [];
+  if (!Array.isArray(list) || list.length > choices.length) invalid("bag");
+  const seen = new Set();
+  return list.map((club) => {
+    if (!club || typeof club !== "object" || !choices.includes(club[field]) || seen.has(club[field])) invalid("bag");
+    seen.add(club[field]);
+    return { [field]: club[field], brand: clubName(club, "brand", 30), model: clubName(club, "model", 40) };
+  }).sort((a, b) => choices.indexOf(a[field]) - choices.indexOf(b[field]));
+}
+
+export function bagInput(data) {
+  const irons = data.irons ?? {};
+  if (typeof irons !== "object" || !Array.isArray(irons.clubs ?? []) ||
+      new Set(irons.clubs ?? []).size !== (irons.clubs ?? []).length ||
+      (irons.clubs ?? []).some((club) => !BAG.irons.includes(club))) invalid("bag");
+  const putter = data.putter;
+  if (putter !== null && putter !== undefined && typeof putter !== "object") invalid("bag");
+  const bag = {
+    woods: clubList(data, "woods", BAG.woods, "club"),
+    hybrids: clubList(data, "hybrids", BAG.hybrids, "club"),
+    irons: {
+      clubs: [...(irons.clubs ?? [])].sort((a, b) => BAG.irons.indexOf(a) - BAG.irons.indexOf(b)),
+      brand: clubName(irons, "brand", 30), model: clubName(irons, "model", 40),
+    },
+    wedges: clubList(data, "wedges", BAG.wedges, "loft"),
+    putter: putter ? { brand: clubName(putter, "brand", 30), model: clubName(putter, "model", 40) } : null,
+  };
+  if (bagCount(bag) > BAG.maxClubs) throw new HttpError(400, "A bag can hold up to " + BAG.maxClubs + " clubs.");
+  return bag;
 }
 
 export function scoreInput(data) {
