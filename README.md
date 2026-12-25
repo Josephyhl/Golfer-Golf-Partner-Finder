@@ -54,8 +54,11 @@ Done:
   courses; tapping a pin fills in the course name.
 - Joining: join and leave a round; capacity is enforced in a transaction.
   Filter by holes; manual refresh.
-- Header: round account button at the top right; when signed in it opens a
-  Settings menu with My profile, Edit profile and Sign out.
+- Header: menu button at the top left (Discover, My profile) and a round
+  account button at the top right; when signed in it opens a Settings menu
+  with My profile, Edit profile and Sign out.
+- Consistent controls: every dropdown and date field uses the site's own
+  styled list and calendar (`client/pickers.js`) instead of the browser's.
 - Profile: edit name, location, skill level and bio.
 - Scores: log a round; recent five games, 9-hole and 18-hole averages, and the
   five most-played courses with best score.

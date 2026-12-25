@@ -11,8 +11,18 @@
 </head>
 <body>
 <header class="top"><div class="shell top-inner">
-  <a class="brand" href="#home"><span class="brand-mark" aria-hidden="true">⚑</span> Fairway Club</a>
-  <nav aria-label="Main navigation"><a id="discover-link" href="#rounds" aria-current="page">Discover</a><a id="profile-link" href="#profile">My profile</a></nav>
+  <div class="header-start">
+    <div class="nav-wrap">
+      <button type="button" class="menu-button" id="menu-button" aria-label="Menu" aria-haspopup="true" aria-expanded="false" aria-controls="nav-menu">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <nav class="nav-menu" id="nav-menu" aria-label="Main navigation" hidden>
+        <a id="discover-link" href="#rounds" aria-current="page">Discover</a>
+        <a id="profile-link" href="#profile">My profile</a>
+      </nav>
+    </div>
+    <a class="brand" href="#home" aria-label="Fairway Club home"><span class="brand-mark" aria-hidden="true">⚑</span><span class="brand-name">Fairway Club</span></a>
+  </div>
   <div class="header-actions">
     <button type="button" class="primary" id="new-post">+ Post a round</button>
     <div class="account-wrap">

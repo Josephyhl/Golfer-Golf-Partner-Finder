@@ -1,5 +1,6 @@
 import { API, dateKey, HOLES, TEE_TIMES } from "./shared/contracts.js";
 import * as maplibregl from "./vendor/maplibre-gl.mjs";
+import { enhanceDate, enhanceSelect, syncPickers } from "./pickers.js";
 
 const formatDate = (date, options) => new Intl.DateTimeFormat("en-US", {
   ...options, timeZone: "UTC",
@@ -268,6 +269,7 @@ function setupDialog(id, trigger, prepare, submit) {
     form.reset();
     form.querySelector(".form-error").hidden = true;
     prepare(form.elements);
+    syncPickers(form);
     dialog.showModal();
   });
   wireForm(dialog, form, submit);
@@ -279,6 +281,29 @@ wireForm(get("auth-dialog"), authForm, (data) => save(
 ));
 get("auth-mode").addEventListener("click", () => setAuthMode(!authRegistering));
 get("profile-signin").addEventListener("click", requireAccount);
+function closeNavMenu(returnFocus = false) {
+  get("nav-menu").hidden = true;
+  get("menu-button").setAttribute("aria-expanded", "false");
+  if (returnFocus) get("menu-button").focus();
+}
+
+get("menu-button").addEventListener("click", () => {
+  const menu = get("nav-menu");
+  closeSettings();
+  menu.hidden = !menu.hidden;
+  get("menu-button").setAttribute("aria-expanded", String(!menu.hidden));
+  if (!menu.hidden) (menu.querySelector("[aria-current=page]") ?? menu.querySelector("a")).focus();
+});
+get("nav-menu").addEventListener("click", (event) => {
+  if (event.target.closest("a")) closeNavMenu();
+});
+document.addEventListener("click", (event) => {
+  if (!event.target.closest(".nav-wrap")) closeNavMenu();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !get("nav-menu").hidden) closeNavMenu(true);
+});
+
 function closeSettings() {
   get("settings-menu").hidden = true;
   get("account").setAttribute("aria-expanded", "false");
@@ -289,7 +314,10 @@ get("account").addEventListener("click", () => {
   const menu = get("settings-menu");
   menu.hidden = !menu.hidden;
   get("account").setAttribute("aria-expanded", String(!menu.hidden));
-  if (!menu.hidden) menu.querySelector("[role=menuitem]").focus();
+  if (!menu.hidden) {
+    closeNavMenu();
+    menu.querySelector("[role=menuitem]").focus();
+  }
 });
 document.addEventListener("click", (event) => {
   if (!event.target.closest(".account-wrap")) closeSettings();
@@ -477,6 +505,8 @@ async function openCourseMap() {
 
 const filters = ["hole-filter"];
 get("tee-time").replaceChildren(...TEE_TIMES.map((time) => new Option(formatTime(time), time)));
+document.querySelectorAll("select").forEach(enhanceSelect);
+document.querySelectorAll("input[type=date]").forEach(enhanceDate);
 setupDialog("post", "new-post", (fields) => {
   fields.date.min = dateKey();
   fields.date.value = dateKey();
@@ -488,6 +518,7 @@ setupDialog("post", "new-post", (fields) => {
     ...data, holes: Number(data.holes), spots: Number(data.spots),
   }, "Round posted.");
   for (const id of filters) get(id).value = "";
+  syncPickers();
   renderPosts();
   if (get("home").hidden) {
     location.hash = "#rounds";
