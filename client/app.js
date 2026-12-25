@@ -71,6 +71,43 @@ function initials(name) {
   return name.trim().split(/\s+/).slice(0, 2).map((word) => Array.from(word)[0]).join("").toUpperCase();
 }
 
+// Shows a photo when the golfer has one, otherwise their initials.
+function fillAvatar(element, name, url) {
+  if (url) {
+    const image = document.createElement("img");
+    image.src = url;
+    image.alt = "";
+    image.decoding = "async";
+    element.replaceChildren(image);
+  } else {
+    element.replaceChildren(initials(name));
+  }
+}
+
+function showCover(element, url) {
+  const image = element.querySelector("img") ?? element.appendChild(document.createElement("img"));
+  image.alt = "";
+  image.hidden = !url;
+  if (url) image.src = url;
+  element.classList.toggle("empty", !url);
+}
+
+function gameRow(game) {
+  const row = document.createElement("li");
+  row.className = "recent-game-row";
+  const info = document.createElement("p");
+  info.textContent = game.course;
+  info.append(document.createElement("br"));
+  const details = document.createElement("span");
+  details.className = "muted";
+  details.textContent = formatDate(game.date, {month: "short", day: "numeric", year: "numeric"}) + " · " + game.holes + " holes";
+  info.append(details);
+  const score = document.createElement("strong");
+  score.textContent = game.strokes + " strokes";
+  row.append(info, score);
+  return row;
+}
+
 function showTags(container, labels) {
   container.replaceChildren(...labels.map((label) => {
     const tag = document.createElement("span");
@@ -113,9 +150,14 @@ function postCard(post, listId) {
   set(".status", available ? available + (available === 1 ? " spot left" : " spots left") : "Full");
   set(".post-meta", formatTime(post.time) + " ET");
   set(".post-note", post.note);
-  set(".host-avatar", initials(host));
+  fillAvatar(card.querySelector(".host-avatar"), host, post.hostAvatar);
   set(".host-name", post.own ? "Hosted by you" : "Hosted by " + host);
   showTags(card.querySelector(".post-tags"), [post.holes + " holes"]);
+  const article = card.querySelector("article");
+  card.querySelector(".course-link").setAttribute("aria-label", "View details for " + post.course);
+  article.addEventListener("click", (event) => {
+    if (!event.target.closest(".join")) openRound(post.id);
+  });
   const button = card.querySelector(".join");
   button.textContent = post.own ? "Your post" : joined ? "Leave round" : available ? "Join round" : "Full";
   button.disabled = Boolean(post.own || (!joined && !available));
@@ -148,7 +190,8 @@ function renderProfile() {
   account.setAttribute("aria-label", profile ? "Settings for " + profile.name : "Sign in");
   get("account-icon").toggleAttribute("hidden", Boolean(profile));
   get("account-initials").hidden = !profile;
-  get("account-initials").textContent = profile ? initials(profile.name) : "";
+  if (profile) fillAvatar(get("account-initials"), profile.name, profile.avatar);
+  else get("account-initials").replaceChildren();
   get("settings-name").textContent = profile ? profile.name : "";
   if (!profile) closeSettings();
   get("guest-profile").hidden = Boolean(profile);
@@ -156,7 +199,9 @@ function renderProfile() {
   document.querySelector(".score-card").hidden = !profile;
   get("top-courses").hidden = !profile;
   if (!profile) return;
-  get("avatar").textContent = initials(profile.name);
+  fillAvatar(get("avatar"), profile.name, profile.avatar);
+  showCover(get("profile-cover"), profile.cover);
+  renderPhotoEditor();
   get("profile-name").textContent = profile.name;
   get("profile-location").textContent = profile.location;
   get("profile-bio").textContent = profile.bio;
@@ -168,22 +213,7 @@ function renderProfile() {
   }
 
   const recentGames = get("recent-games");
-  recentGames.replaceChildren(...scores.recentRounds.map((recent) => {
-    const row = document.createElement("li");
-    row.className = "recent-game-row";
-    const info = document.createElement("p");
-    info.textContent = recent.course;
-    info.append(document.createElement("br"));
-    const details = document.createElement("span");
-    details.className = "muted";
-    details.textContent = formatDate(recent.date, {month: "short", day: "numeric", year: "numeric"}) +
-      " · " + recent.holes + " holes";
-    info.append(details);
-    const score = document.createElement("strong");
-    score.textContent = recent.strokes + " strokes";
-    row.append(info, score);
-    return row;
-  }));
+  recentGames.replaceChildren(...scores.recentRounds.map(gameRow));
   recentGames.hidden = scores.recentRounds.length === 0;
   get("recent-games-empty").hidden = !recentGames.hidden;
 
@@ -365,7 +395,9 @@ get("sign-out").addEventListener("click", async () => {
 });
 
 setupDialog("profile", "edit-profile", (fields) => {
-  Object.entries(state.profile).forEach(([key, value]) => { fields.namedItem(key).value = value; });
+  for (const key of ["name", "location", "skill", "bio"]) fields.namedItem(key).value = state.profile[key];
+  photoError("");
+  renderPhotoEditor();
 }, (data) => save(API.profile, "PUT", data, "Profile saved."));
 
 setupDialog("score", "add-score", (fields) => {
@@ -465,20 +497,35 @@ async function loadCourses() {
   }
 }
 
-async function createMap() {
-  const response = await fetch(STYLE_URL);
-  if (!response.ok) throw new Error("Map style unavailable");
+let mapStyle = null;
+function loadMapStyle() {
+  mapStyle ??= fetch(STYLE_URL).then((response) => {
+    if (!response.ok) throw new Error("Map style unavailable");
+    return response.json();
+  }).then(simplifyStyle).catch((error) => {
+    mapStyle = null;
+    throw error;
+  });
+  return mapStyle;
+}
+
+// Creates a minimal map in a container and waits for it to finish loading.
+async function newMap(container, center, zoom) {
   const map = new maplibregl.Map({
-    container: "course-map", style: simplifyStyle(await response.json()), center: BOSTON, zoom: 10,
+    container, style: structuredClone(await loadMapStyle()), center, zoom,
     attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false, touchPitch: false,
   });
   map.touchZoomRotate.disableRotation();
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
-  map.on("moveend", loadCourses);
-  courseMap.map = map;
   await new Promise((resolve) => map.once("load", resolve));
   // Start with the credits collapsed behind the ⓘ button.
   map.getContainer().querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
+  return map;
+}
+
+async function createMap() {
+  courseMap.map = await newMap("course-map", BOSTON, 10);
+  courseMap.map.on("moveend", loadCourses);
 }
 
 async function openCourseMap() {
@@ -521,6 +568,231 @@ async function openCourseMap() {
   }, { timeout: 8000, maximumAge: 10 * 60 * 1000 });
 }
 
+// Crops a chosen image to the given size in the browser, so uploads stay small.
+async function resizeImage(file, width, height) {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.max(width / bitmap.width, height / bitmap.height);
+  const cropWidth = width / scale;
+  const cropHeight = height / scale;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  canvas.getContext("2d").drawImage(bitmap, (bitmap.width - cropWidth) / 2, (bitmap.height - cropHeight) / 2,
+    cropWidth, cropHeight, 0, 0, width, height);
+  bitmap.close();
+  return new Promise((resolve, reject) => canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("resize")), "image/jpeg", 0.86));
+}
+
+const photoSizes = { avatar: [400, 400], cover: [1500, 500] };
+let photoKind = "avatar";
+
+function renderPhotoEditor() {
+  const { profile } = state;
+  if (!profile) return;
+  fillAvatar(get("edit-avatar"), profile.name, profile.avatar);
+  showCover(get("edit-cover"), profile.cover);
+  document.querySelector('[data-remove="avatar"]').hidden = !profile.avatar;
+  document.querySelector('[data-remove="cover"]').hidden = !profile.cover;
+}
+
+// Errors show inside Edit profile when it is open, otherwise as a toast.
+function photoError(message) {
+  get("photo-error").textContent = message;
+  get("photo-error").hidden = !message || !get("profile-dialog").open;
+  if (message && !get("profile-dialog").open) notify(message);
+}
+
+async function sendPhoto(kind, blob) {
+  const response = await fetch(API.photo(kind), blob ? {
+    method: "PUT", headers: { "Content-Type": blob.type }, body: blob,
+  } : { method: "DELETE" });
+  const payload = await response.json();
+  if (!response.ok) throw new ApiError(response.status, payload.error);
+  update(payload);
+}
+
+document.querySelectorAll("[data-photo]").forEach((button) => button.addEventListener("click", () => {
+  photoKind = button.dataset.photo;
+  photoError("");
+  get("photo-file").value = "";
+  get("photo-file").click();
+}));
+get("photo-file").addEventListener("change", async () => {
+  const file = get("photo-file").files[0];
+  if (!file) return;
+  const buttons = document.querySelectorAll("[data-photo], [data-remove]");
+  buttons.forEach((button) => { button.disabled = true; });
+  try {
+    const blob = await resizeImage(file, ...photoSizes[photoKind]).catch(() => {
+      throw new ApiError(0, "Couldn't read that image. Try a JPEG or PNG.");
+    });
+    await sendPhoto(photoKind, blob);
+    notify(photoKind === "avatar" ? "Photo updated." : "Cover updated.");
+  } catch (error) {
+    photoError(error instanceof ApiError ? error.message : "Could not upload. Try again.");
+  } finally {
+    buttons.forEach((button) => { button.disabled = false; });
+  }
+});
+document.querySelectorAll("[data-remove]").forEach((button) => button.addEventListener("click", async () => {
+  photoError("");
+  try {
+    await sendPhoto(button.dataset.remove);
+  } catch (error) {
+    photoError(error instanceof ApiError ? error.message : "Could not remove. Try again.");
+  }
+}));
+
+const roundView = { id: null, map: null, marker: null, data: null };
+
+function memberRow(member) {
+  const item = document.createElement("li");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "member";
+  button.setAttribute("aria-label", "View " + member.name + "'s profile");
+  const avatar = document.createElement("span");
+  avatar.className = "host-avatar member-avatar";
+  avatar.setAttribute("aria-hidden", "true");
+  fillAvatar(avatar, member.name, member.avatar);
+  const info = document.createElement("span");
+  info.className = "member-info";
+  const name = document.createElement("strong");
+  name.textContent = member.name + (member.you ? " (you)" : "");
+  const details = document.createElement("span");
+  details.className = "muted";
+  details.textContent = member.skill + " · " + member.location;
+  info.append(name, details);
+  button.append(avatar, info);
+  if (member.host) {
+    const tag = document.createElement("span");
+    tag.className = "member-role";
+    tag.textContent = "Host";
+    button.append(tag);
+  }
+  button.addEventListener("click", () => openGolfer(member.id));
+  item.append(button);
+  return item;
+}
+
+async function showRoundMap(round) {
+  const hasLocation = round.lat !== null && round.lat !== undefined;
+  get("round-map").hidden = !hasLocation;
+  get("round-map-missing").hidden = hasLocation;
+  if (!hasLocation) return;
+  const center = [round.lng, round.lat];
+  try {
+    roundView.map ??= await newMap("round-map", center, 13);
+  } catch {
+    get("round-map").hidden = true;
+    get("round-map-missing").hidden = false;
+    return;
+  }
+  roundView.map.resize();
+  roundView.map.jumpTo({ center, zoom: 13 });
+  roundView.marker?.remove();
+  // A display-only pin with the course name always showing.
+  const pin = document.createElement("div");
+  pin.className = "course-pin selected";
+  pin.setAttribute("aria-hidden", "true");
+  const dot = document.createElement("span");
+  dot.className = "pin-dot";
+  dot.textContent = "⛳";
+  const label = document.createElement("span");
+  label.className = "pin-label";
+  label.textContent = round.course;
+  pin.append(dot, label);
+  roundView.marker = new maplibregl.Marker({ element: pin, anchor: "center" }).setLngLat(center).addTo(roundView.map);
+}
+
+function renderRound() {
+  const { round, members } = roundView.data;
+  get("round-course").textContent = round.course;
+  get("round-when").textContent = formatDate(round.date, { weekday: "short", month: "short", day: "numeric" }) +
+    " · " + formatTime(round.time) + " ET · " + round.holes + " holes";
+  get("round-note").textContent = round.note;
+  get("round-spots").textContent = round.available ? round.available + (round.available === 1 ? " spot left" : " spots left") : "Full";
+  get("round-members").replaceChildren(...(members ?? []).map(memberRow));
+  get("round-members").hidden = !members;
+  get("round-members-guest").hidden = Boolean(members);
+  const join = get("round-join");
+  join.textContent = round.own ? "You're hosting this round" : round.joined ? "Leave round" : round.available ? "Join round" : "Round is full";
+  join.disabled = Boolean(round.own || (!round.joined && !round.available));
+}
+
+async function openRound(id) {
+  const dialog = get("round-dialog");
+  roundView.id = id;
+  get("round-error").hidden = true;
+  get("golfer-view").hidden = true;
+  get("round-view").hidden = false;
+  try {
+    roundView.data = await request(API.round(id));
+  } catch (error) {
+    notify(error instanceof ApiError ? error.message : "Could not load this round. Try again.");
+    if (error.status === 404) await refresh();
+    return;
+  }
+  renderRound();
+  if (!dialog.open) dialog.showModal();
+  get("round-view").querySelector(".close").focus();
+  await showRoundMap(roundView.data.round);
+}
+
+async function openGolfer(id) {
+  get("round-error").hidden = true;
+  try {
+    const { golfer, scores } = await request(API.golfer(id));
+    fillAvatar(get("golfer-avatar"), golfer.name, golfer.avatar);
+    showCover(get("golfer-cover"), golfer.cover);
+    for (const holes of HOLES) {
+      const { average } = scores.averages[holes];
+      get("golfer-avg-" + holes).textContent = average === null ? "—" : average.toFixed(1);
+    }
+    get("golfer-total").textContent = scores.total;
+    get("golfer-games").replaceChildren(...scores.recentRounds.map(gameRow));
+    get("golfer-games").hidden = scores.recentRounds.length === 0;
+    get("golfer-games-empty").hidden = scores.recentRounds.length > 0;
+    get("golfer-name").textContent = golfer.name;
+    get("golfer-location").textContent = golfer.location;
+    showTags(get("golfer-tags"), [golfer.skill]);
+    get("golfer-bio").textContent = golfer.bio || "No bio yet.";
+    get("round-view").hidden = true;
+    get("golfer-view").hidden = false;
+    get("golfer-back").focus();
+  } catch (error) {
+    get("round-error").textContent = error instanceof ApiError ? error.message : "Could not load this golfer. Try again.";
+    get("round-error").hidden = false;
+  }
+}
+
+get("golfer-back").addEventListener("click", () => {
+  get("golfer-view").hidden = true;
+  get("round-view").hidden = false;
+  get("round-members").querySelector(".member")?.focus();
+});
+get("round-dialog").querySelectorAll(".close").forEach((button) => {
+  button.addEventListener("click", () => get("round-dialog").close());
+});
+get("round-join").addEventListener("click", async () => {
+  if (!requireAccount()) return;
+  const { round } = roundView.data;
+  const button = get("round-join");
+  button.disabled = true;
+  try {
+    await save(API.join(round.id), round.joined ? "DELETE" : "PUT", undefined,
+      round.joined ? "You left this round." : "You joined this round.");
+    roundView.data = await request(API.round(round.id));
+    renderRound();
+  } catch (error) {
+    get("round-error").textContent = error instanceof ApiError ? error.message : "Could not reach the server. Try again.";
+    get("round-error").hidden = false;
+    await refresh();
+  } finally {
+    if (roundView.data) renderRound();
+  }
+});
+
 const filters = ["hole-filter"];
 get("tee-time").replaceChildren(...TEE_TIMES.map((time) => new Option(formatTime(time), time)));
 document.querySelectorAll("select").forEach(enhanceSelect);
@@ -532,8 +804,10 @@ setupDialog("post", "new-post", (fields) => {
   // Wait for showModal so the map can measure its size.
   setTimeout(openCourseMap);
 }, async (data) => {
+  // Send the course position only when the name still matches the pin that was picked.
+  const pin = data.course.trim() === courseMap.selected ? courseMap.markers.get(courseMap.selected)?.getLngLat() : null;
   await save(API.posts, "POST", {
-    ...data, holes: Number(data.holes), spots: Number(data.spots),
+    ...data, holes: Number(data.holes), spots: Number(data.spots), ...(pin && { lat: pin.lat, lng: pin.lng }),
   }, "Round posted.");
   for (const id of filters) get(id).value = "";
   syncPickers();

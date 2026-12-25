@@ -31,7 +31,8 @@ npm test
 
 The database stores accounts, golfer profiles, posts, memberships, sessions and
 scores. Joining uses a transaction to enforce capacity. The feed displays the
-host's public display name. Scores are currently visible only to their owner.
+host's public display name. Scores show on the owner's profile and, as averages and recent games, on the
+golfer profile other signed-in users open from a round.
 The recent game uses the date played, and 9-hole and 18-hole averages are
 computed from their respective total-stroke records.
 
@@ -56,12 +57,25 @@ Done:
   Filter by holes; manual refresh.
 - My rounds: a page listing the upcoming rounds you have joined, with Leave
   round on each card.
+- Round details: clicking a round (feed or My rounds) opens a window with the
+  course, date and time, a map pin for the course, and Join/Leave. Signed-in
+  golfers also see the host and players; clicking one shows their name,
+  location, skill and bio. The course position is saved when the host picks a
+  map pin, or looked up by course name for typed names.
 - Header: menu button at the top left (Discover, My rounds, My profile) and a round
   account button at the top right; when signed in it opens a Settings menu
   with My profile, Edit profile and Sign out.
 - Consistent controls: every dropdown and date field uses the site's own
   styled list and calendar (`client/pickers.js`) instead of the browser's.
-- Profile: edit name, location, skill level and bio.
+- Profile: edit name, location, skill level and bio; upload a profile photo
+  and a cover image (cropped in the browser to 400×400 and 1500×500, stored in
+  SQLite). Change them from the profile card or Edit profile. Photos show in
+  the header, round cards, player lists and profiles.
+- Golfer profiles (from a round's player list) show the cover, photo, skill,
+  bio, 9- and 18-hole averages, rounds logged and the five most recent games.
+- Demo data: `npm run seed:demo` fills accounts whose email ends in
+  `@example.test` with sample bios, photos (`server/demo/`) and game records.
+  Other accounts are never changed.
 - Scores: log a round; recent five games, 9-hole and 18-hole averages, and the
   five most-played courses with best score.
 - Security basics: same-origin check on API writes, CSP, JSON size limit,
@@ -70,10 +84,9 @@ Done:
 Not done yet:
 
 - Edit or delete your own posts and scores.
-- See who joined a round (host and players).
 - Minimum password length (any non-empty password is accepted today).
 - Password reset and email verification.
-- Public golfer profiles; the unused legacy `style`, `town` and `distance`
+- The unused legacy `style`, `town` and `distance`
   columns in the database.
 - Hosting: no production deployment yet.
 

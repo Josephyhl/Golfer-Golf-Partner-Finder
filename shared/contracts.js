@@ -16,6 +16,9 @@ export const API = {
   scores: "/api/scores",
   courses: "/api/courses",
   join: (id) => "/api/posts/" + encodeURIComponent(id) + "/membership",
+  round: (id) => "/api/posts/" + encodeURIComponent(id),
+  golfer: (id) => "/api/golfers/" + encodeURIComponent(id),
+  photo: (kind) => "/api/profile/" + kind,
 };
 
 const easternDate = new Intl.DateTimeFormat("en-US", {

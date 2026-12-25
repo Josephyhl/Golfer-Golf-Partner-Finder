@@ -100,3 +100,73 @@
 @media(max-width:480px){.brand-name{display:none}}
 .empty-rounds p,#guest-my-rounds p{margin-top:0}
 .empty-rounds .primary{display:inline-block}
+
+/* Round details window */
+.post{cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.post:hover{border-color:#c9d8cd;box-shadow:0 4px 16px #11271d12}
+.course-link{all:unset;cursor:pointer;font:inherit;overflow-wrap:anywhere}
+.course-link:hover{text-decoration:underline}
+.course-link:focus-visible{outline:3px solid #638b3c;outline-offset:3px;border-radius:4px}
+#round-dialog{width:min(520px,calc(100% - 30px))}
+#round-view,#golfer-view{display:grid;gap:12px}
+#round-course{overflow-wrap:anywhere}
+.round-when{margin:-6px 0 0}
+.round-map{height:200px;border:1px solid #e3e6e3;border-radius:14px;background:#f3f2ee;overflow:hidden}
+.round-map .maplibregl-ctrl-group{border-radius:10px;box-shadow:0 1px 6px #0002;overflow:hidden}
+.round-map .course-pin{cursor:default}
+.round-map-missing,.round-note{margin:0}
+.round-note:empty{display:none}
+.round-members-head{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:12px}
+.round-members-head h3{margin:0;font:700 1.12rem Georgia,serif}
+.members{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.member{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;padding:7px 8px;border-radius:10px;text-align:left;color:var(--deep)}
+.member:hover{background:var(--soft)}
+.member-avatar{width:38px;height:38px;font-size:.85rem}
+.member-info{display:grid;min-width:0;flex:1}
+.member-info strong{overflow-wrap:anywhere}
+.member-info .muted{font-size:.84rem}
+.member-role{flex:none;font-size:.75rem;font-weight:750;color:#305a38;background:#edf4e8;border-radius:20px;padding:3px 8px}
+#round-members-guest{margin:0}
+.round-join{width:100%}
+.golfer-back{padding-inline:0}
+.golfer-card{display:grid;justify-items:start;gap:4px}
+.golfer-avatar{width:64px;height:64px;font-size:1.35rem;margin-bottom:6px}
+.golfer-card h2{overflow-wrap:anywhere}
+.golfer-card p{margin:2px 0;overflow-wrap:anywhere}
+.golfer-card .tags{margin:4px 0 8px}
+
+/* Photos: avatars and cover images */
+.avatar,.host-avatar,.account-button span{overflow:hidden}
+.avatar img,.host-avatar img,#account-initials img{width:100%;height:100%;object-fit:cover;display:block;border-radius:50%}
+#account-initials{display:grid;place-items:center;width:100%;height:100%;border-radius:50%}
+.account-button.signed-in:has(img){padding:0}
+.cover{position:relative;aspect-ratio:3/1;background:linear-gradient(135deg,#dfeadb,#c9dcc6 55%,#b6cfb3);overflow:hidden}
+.cover img{width:100%;height:100%;object-fit:cover;display:block}
+.profile-card{padding-top:0;overflow:hidden}
+.profile-card .cover{margin:0 -17px}
+.profile-card .profile-top{align-items:flex-end;margin-top:-38px}
+.profile-card .avatar{width:84px;height:84px;font-size:1.6rem;border:4px solid #fff;box-shadow:0 2px 10px #0002}
+.profile-card .profile-top .secondary{margin-bottom:4px}
+.photo-editor{display:grid;gap:10px}
+.photo-cover-preview{border-radius:12px}
+.photo-row{display:flex;align-items:center;gap:14px;margin-top:-34px;padding-left:10px}
+.photo-avatar-preview{position:relative;z-index:1;width:72px;height:72px;font-size:1.35rem;border:4px solid #fff;box-shadow:0 2px 10px #0002;flex:none}
+.photo-actions{display:grid;gap:6px;padding-top:30px}
+.photo-actions div{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.small{padding:6px 11px;font-size:.84rem}
+.golfer-card .cover{width:calc(100% + 50px);margin:-6px -25px 0;border-radius:0}
+.golfer-avatar{position:relative;z-index:1;width:84px;height:84px;font-size:1.6rem;border:4px solid #fff;box-shadow:0 2px 10px #0002;margin:-44px 0 4px}
+.golfer-stats{width:100%;grid-template-columns:repeat(3,1fr);margin:10px 0 4px}
+.golfer-stats strong{font-size:1.55rem}
+.golfer-games-title{margin:10px 0 0;font:700 1.08rem Georgia,serif}
+.golfer-games{list-style:none;margin:0;padding:0;width:100%}
+.golfer-games li{padding:8px 0}
+.golfer-games li+li{border-top:1px solid var(--line)}
+.golfer-games p{margin:0}
+#golfer-games-empty{margin:4px 0 0}
+@media(max-width:560px){.profile-card .cover{margin:0 -17px}.golfer-stats{grid-template-columns:1fr 1fr 1fr}.golfer-stats span{font-size:.75rem}}
+.photo-chip{position:absolute;right:12px;bottom:12px;display:flex;align-items:center;gap:6px;border:0;border-radius:20px;padding:6px 12px;background:#ffffffe6;color:var(--deep);font-size:.82rem;font-weight:700;box-shadow:0 1px 6px #0003;backdrop-filter:blur(6px)}
+.photo-chip:hover{background:#fff}
+.avatar-wrap{position:relative}
+.avatar-camera{position:absolute;right:0;bottom:2px;display:grid;place-items:center;width:30px;height:30px;padding:0;border-radius:50%;border:2px solid #fff;background:var(--deep);color:#fff;box-shadow:0 1px 4px #0004}
+.avatar-camera:hover{background:var(--green)}

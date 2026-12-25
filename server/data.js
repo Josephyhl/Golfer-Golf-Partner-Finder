@@ -36,5 +36,8 @@ export function openDatabase(path) {
     CREATE INDEX IF NOT EXISTS scores_user_date ON scores(user_id, date DESC, id DESC);
     CREATE INDEX IF NOT EXISTS posts_date_time ON posts(date, time);
   `);
+  // Added later: where the round's course is, when the host picked it on the map.
+  const postColumns = db.prepare("PRAGMA table_info(posts)").all().map(({ name }) => name);
+  if (!postColumns.includes("lat")) db.exec("ALTER TABLE posts ADD COLUMN lat REAL; ALTER TABLE posts ADD COLUMN lng REAL;");
   return db;
 }

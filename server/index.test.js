@@ -165,3 +165,104 @@ test("nearby courses need an account, use the seed, fetch new areas once, and so
   assert.equal(lookups.length, fetched);
   assert.equal((await get(API.courses + "?lat=40.1&lng=-119.8")).status, 502);
 });
+
+test("round details show the course location, members to signed-in golfers, and golfer profiles", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "fairway-"));
+  const server = createApp({ database: join(directory, "test.sqlite"), courseSource: async () => [] });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    await rm(directory, { recursive: true, force: true });
+  });
+  const base = "http://127.0.0.1:" + server.address().port;
+  async function call(path, { method = "GET", body, cookie } = {}) {
+    const headers = {};
+    if (body) headers["Content-Type"] = "application/json";
+    if (cookie) headers.Cookie = cookie;
+    const response = await fetch(base + path, { method, headers, body: body && JSON.stringify(body) });
+    return { status: response.status, payload: await response.json(), cookie: response.headers.get("Set-Cookie")?.split(";")[0] };
+  }
+  async function register(name) {
+    return (await call(API.register, { method: "POST", body: { name, email: name + "@example.test", password: "1" } })).cookie;
+  }
+  const host = await register("Hosty");
+  const player = await register("Playa");
+  const round = { course: "Fresh Pond Golf Course", date: dateKey(), time: "09:00", holes: 18, spots: 2, note: "" };
+  assert.equal((await call(API.posts, { method: "POST", cookie: host, body: { ...round, lat: 95, lng: 0 } })).status, 400);
+  const pinned = (await call(API.posts, { method: "POST", cookie: host, body: { ...round, lat: 42.3857, lng: -71.1555 } }))
+    .payload.posts[0];
+  const typed = (await call(API.posts, { method: "POST", cookie: host, body: { ...round, course: "Nowhere Links" } }))
+    .payload.posts.find((post) => post.course === "Nowhere Links");
+  await call(API.join(pinned.id), { method: "PUT", cookie: player });
+
+  const guest = (await call(API.round(pinned.id))).payload;
+  assert.equal(guest.round.course, "Fresh Pond Golf Course");
+  assert.equal(guest.round.lat, 42.3857);
+  assert.equal(guest.members, null);
+  const seen = (await call(API.round(pinned.id), { cookie: player })).payload;
+  assert.deepEqual(seen.members.map(({ name, host: isHost, you }) => [name, isHost, you]),
+    [["Hosty", true, false], ["Playa", false, true]]);
+  assert.equal(seen.round.joined, 1);
+  assert.equal(seen.round.available, 1);
+  assert.equal((await call(API.round(typed.id))).payload.round.lat, null);
+  assert.equal((await call(API.round(9999))).status, 404);
+
+  const hostId = seen.members[0].id;
+  assert.equal((await call(API.golfer(hostId))).status, 401);
+  const profile = (await call(API.golfer(hostId), { cookie: player })).payload.golfer;
+  assert.deepEqual(Object.keys(profile).sort(), ["avatar", "bio", "cover", "id", "location", "name", "skill"]);
+  assert.equal(profile.name, "Hosty");
+  assert.equal((await call(API.golfer(9999), { cookie: player })).status, 404);
+});
+
+test("golfers can upload, see and remove photos; demo seed only fills test accounts", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "fairway-"));
+  const database = join(directory, "test.sqlite");
+  const server = createApp({ database, courseSource: async () => [] });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    await rm(directory, { recursive: true, force: true });
+  });
+  const base = "http://127.0.0.1:" + server.address().port;
+  const signup = await fetch(base + API.register, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "Pic", email: "pic@example.test", password: "1" }) });
+  const cookie = signup.headers.get("Set-Cookie").split(";")[0];
+  const real = await fetch(base + API.register, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "Real", email: "real@example.com", password: "1" }) });
+  const realCookie = real.headers.get("Set-Cookie").split(";")[0];
+  const put = (kind, body, type = "image/png") => fetch(base + API.photo(kind), {
+    method: "PUT", headers: { Cookie: cookie, "Content-Type": type }, body });
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(20)]);
+
+  assert.equal((await fetch(base + API.photo("avatar"), { method: "PUT", body: png })).status, 401);
+  assert.equal((await put("avatar", Buffer.from("not an image"))).status, 415);
+  assert.equal((await put("avatar", Buffer.alloc(1_600_000))).status, 413);
+  const uploaded = await (await put("avatar", png)).json();
+  assert.match(uploaded.profile.avatar, /^\/api\/golfers\/\d+\/avatar\?v=\d+$/);
+  assert.equal(uploaded.profile.cover, null);
+  const served = await fetch(base + uploaded.profile.avatar);
+  assert.equal(served.headers.get("Content-Type"), "image/png");
+  assert.deepEqual(Buffer.from(await served.arrayBuffer()), png);
+  const removed = await (await fetch(base + API.photo("avatar"), { method: "DELETE", headers: { Cookie: cookie } })).json();
+  assert.equal(removed.profile.avatar, null);
+  assert.equal((await fetch(base + uploaded.profile.avatar)).status, 404);
+
+  const { openDatabase } = await import("./data.js");
+  const { seedDemo } = await import("./seed-demo.js");
+  const db = openDatabase(database);
+  assert.equal(seedDemo(db), 1);
+  db.close();
+  const pic = await (await fetch(base + API.home, { headers: { Cookie: cookie } })).json();
+  assert.ok(pic.profile.avatar && pic.profile.cover && pic.profile.bio);
+  assert.equal(pic.scores.total, 8);
+  const golfer = await (await fetch(base + API.golfer(Number(pic.profile.avatar.split("/")[3])), { headers: { Cookie: realCookie } })).json();
+  assert.equal(golfer.scores.total, 8);
+  assert.equal(golfer.scores.recentRounds.length, 5);
+  const untouched = await (await fetch(base + API.home, { headers: { Cookie: realCookie } })).json();
+  assert.equal(untouched.profile.bio, "");
+  assert.equal(untouched.profile.avatar, null);
+  assert.equal(untouched.scores.total, 0);
+});

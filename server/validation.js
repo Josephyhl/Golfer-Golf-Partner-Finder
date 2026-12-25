@@ -59,8 +59,18 @@ export function postInput(data) {
   return {
     course: text(data, "course", 80), date: roundDate, time: choice(data, "time", TEE_TIMES),
     holes: choice(data, "holes", HOLES),
-    spots: integer(data, "spots", 1, 3), note: text(data, "note", 220, 0),
+    spots: integer(data, "spots", 1, 3), note: text(data, "note", 220, 0), ...location(data),
   };
+}
+
+// Optional course position from the map; both numbers or neither.
+function location(data) {
+  if (data.lat === undefined && data.lng === undefined) return { lat: null, lng: null };
+  const { lat, lng } = data;
+  if (typeof lat !== "number" || typeof lng !== "number" || !(Math.abs(lat) <= 90) || !(Math.abs(lng) <= 180)) {
+    invalid("course location");
+  }
+  return { lat, lng };
 }
 
 export function scoreInput(data) {

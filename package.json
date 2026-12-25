@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "node --watch server/index.js",
     "start": "node server/index.js",
-    "test": "node --test server/*.test.js"
+    "test": "node --test server/*.test.js",
+    "seed:demo": "node server/seed-demo.js"
   }
 }

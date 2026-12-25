@@ -77,7 +77,16 @@
       <button type="button" class="primary" id="profile-signin">Sign in</button>
     </section>
     <section class="card profile-card" hidden>
-      <div class="profile-top"><span class="avatar" id="avatar" aria-hidden="true"></span><button type="button" class="secondary" id="edit-profile">Edit profile</button></div>
+      <div class="cover" id="profile-cover"><button type="button" class="photo-chip" data-photo="cover">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+        Change cover</button></div>
+      <div class="profile-top">
+        <div class="avatar-wrap"><span class="avatar" id="avatar" aria-hidden="true"></span>
+          <button type="button" class="avatar-camera" data-photo="avatar" aria-label="Change profile photo">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+          </button></div>
+        <button type="button" class="secondary" id="edit-profile">Edit profile</button>
+      </div>
       <h3 id="profile-name"></h3><p class="muted" id="profile-location"></p>
       <p id="profile-bio"></p><div class="tags" id="profile-tags"></div>
     </section>
@@ -102,15 +111,59 @@
   <article class="card post">
     <div class="date-tile"><span class="month"></span><strong class="day"></strong></div>
     <div class="post-main">
-      <div class="post-top"><h3 class="course"></h3><span class="status"></span></div>
+      <div class="post-top"><h3><button type="button" class="course course-link"></button></h3><span class="status"></span></div>
       <p class="post-meta muted"></p><p class="post-note"></p><div class="tags post-tags"></div>
       <div class="post-bottom"><div class="host"><span class="host-avatar" aria-hidden="true"></span><span class="host-name"></span></div><button type="button" class="secondary join"></button></div>
     </div>
   </article>
 </template>
+<dialog id="round-dialog" aria-labelledby="round-course">
+  <div id="round-view">
+    <div class="dialog-heading"><h2 id="round-course"></h2><button type="button" class="close" aria-label="Close">×</button></div>
+    <p class="round-when muted" id="round-when"></p>
+    <div class="round-map" id="round-map" role="region" aria-label="Course location"></div>
+    <p class="muted round-map-missing" id="round-map-missing" hidden>Map location isn't available for this course.</p>
+    <p class="round-note" id="round-note"></p>
+    <div class="round-members-head"><h3>Players</h3><span class="status" id="round-spots"></span></div>
+    <ul class="members" id="round-members"></ul>
+    <p class="muted" id="round-members-guest" hidden>Sign in to see who's playing.</p>
+    <p class="form-error" id="round-error" role="alert" hidden></p>
+    <button type="button" class="primary round-join" id="round-join"></button>
+  </div>
+  <div id="golfer-view" hidden>
+    <div class="dialog-heading"><button type="button" class="text-button golfer-back" id="golfer-back">‹ Back to round</button><button type="button" class="close" aria-label="Close">×</button></div>
+    <div class="golfer-card">
+      <div class="cover" id="golfer-cover"></div>
+      <span class="avatar golfer-avatar" id="golfer-avatar" aria-hidden="true"></span>
+      <h2 id="golfer-name"></h2>
+      <p class="muted" id="golfer-location"></p>
+      <div class="tags" id="golfer-tags"></div>
+      <p id="golfer-bio"></p>
+      <div class="stats golfer-stats">
+        <div><span>9-hole avg</span><strong id="golfer-avg-9">—</strong></div>
+        <div><span>18-hole avg</span><strong id="golfer-avg-18">—</strong></div>
+        <div><span>Rounds logged</span><strong id="golfer-total">0</strong></div>
+      </div>
+      <h3 class="golfer-games-title">Recent games</h3>
+      <ul class="golfer-games" id="golfer-games"></ul>
+      <p class="muted" id="golfer-games-empty" hidden>No games logged yet.</p>
+    </div>
+  </div>
+</dialog>
 <dialog id="profile-dialog">
   <form id="profile-form">
     <div class="dialog-heading"><h2>Edit profile</h2><button type="button" class="close" aria-label="Close">×</button></div>
+    <div class="photo-editor">
+      <div class="cover photo-cover-preview" id="edit-cover"></div>
+      <div class="photo-row">
+        <span class="avatar photo-avatar-preview" id="edit-avatar" aria-hidden="true"></span>
+        <div class="photo-actions">
+          <div><button type="button" class="secondary small" data-photo="avatar">Change photo</button><button type="button" class="text-button small" data-remove="avatar">Remove</button></div>
+          <div><button type="button" class="secondary small" data-photo="cover">Change cover</button><button type="button" class="text-button small" data-remove="cover">Remove</button></div>
+        </div>
+      </div>
+      <p class="form-error" id="photo-error" role="alert" hidden></p>
+    </div>
     <label>Display name<input name="name" required maxlength="45"></label>
     <label>Location<input name="location" required maxlength="60"></label>
     <label>Skill level<select name="skill"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></label>
@@ -157,6 +210,7 @@
     <button type="button" class="text-button" id="auth-mode">Create an account</button>
   </form>
 </dialog>
+<input type="file" id="photo-file" accept="image/jpeg,image/png,image/webp,image/heic" hidden>
 <div id="toast" role="status" hidden></div>
 </body>
 </html>
