@@ -9,7 +9,7 @@ primary_region = "iad"
   HOST = "0.0.0.0"
   PORT = "8080"
   APP_ORIGIN = "https://golfer-partner-finder.fly.dev"
-  FAIRWAY_DB = "/data/fairway.sqlite"
+  GOLFER_DB = "/data/golfer.sqlite"
   # Fly's proxy puts the visitor's address here; used for sign-in rate limits.
   CLIENT_IP_HEADER = "fly-client-ip"
 

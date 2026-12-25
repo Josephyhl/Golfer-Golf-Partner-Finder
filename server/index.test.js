@@ -11,7 +11,7 @@ import { createApp } from "./index.js";
 const earlyToday = () => new Date(dateKey() + "T05:00:00-05:00");
 
 test("accounts share posts, reserve one spot, and keep scores private across restarts", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "fairway-"));
+  const directory = await mkdtemp(join(tmpdir(), "golfer-"));
   const database = join(directory, "test.sqlite");
   let server;
   let base;
@@ -129,7 +129,7 @@ test("accounts share posts, reserve one spot, and keep scores private across res
 });
 
 test("guests see stored courses only; signed-in golfers fetch new areas once, sorted by distance", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "fairway-"));
+  const directory = await mkdtemp(join(tmpdir(), "golfer-"));
   const lookups = [];
   const server = createApp({ database: join(directory, "test.sqlite"), courseSource: async (cell) => {
     lookups.push(cell);
@@ -182,7 +182,7 @@ test("guests see stored courses only; signed-in golfers fetch new areas once, so
 });
 
 test("round details show the course location, members to signed-in golfers, and golfer profiles", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "fairway-"));
+  const directory = await mkdtemp(join(tmpdir(), "golfer-"));
   const server = createApp({ database: join(directory, "test.sqlite"), courseSource: async () => [], clock: earlyToday });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -241,7 +241,7 @@ test("round details show the course location, members to signed-in golfers, and 
 });
 
 test("golfers can upload, see and remove photos; demo seed only fills test accounts", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "fairway-"));
+  const directory = await mkdtemp(join(tmpdir(), "golfer-"));
   const database = join(directory, "test.sqlite");
   const server = createApp({ database, courseSource: async () => [] });
   server.listen(0, "127.0.0.1");
@@ -292,7 +292,7 @@ test("golfers can upload, see and remove photos; demo seed only fills test accou
 });
 
 test("golfers save a bag of up to 14 clubs, shown on their golfer profile", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "fairway-"));
+  const directory = await mkdtemp(join(tmpdir(), "golfer-"));
   const server = createApp({ database: join(directory, "test.sqlite"), courseSource: async () => [], clock: earlyToday });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -342,7 +342,7 @@ test("golfers save a bag of up to 14 clubs, shown on their golfer profile", asyn
 });
 
 test("messages: one message until the other golfer replies, unread counts and conversations", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "fairway-"));
+  const directory = await mkdtemp(join(tmpdir(), "golfer-"));
   const server = createApp({ database: join(directory, "test.sqlite"), courseSource: async () => [], clock: earlyToday });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -403,7 +403,7 @@ test("messages: one message until the other golfer replies, unread counts and co
 });
 
 test("regions are looked up once per town, cached, and never fetched for guests", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "fairway-"));
+  const directory = await mkdtemp(join(tmpdir(), "golfer-"));
   const lookups = [];
   const server = createApp({ database: join(directory, "test.sqlite"), regionSource: async (point) => {
     lookups.push(point);
@@ -438,7 +438,7 @@ test("regions are looked up once per town, cached, and never fetched for guests"
 });
 
 test("changing your password checks the current one and signs out other devices", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "fairway-"));
+  const directory = await mkdtemp(join(tmpdir(), "golfer-"));
   const server = createApp({ database: join(directory, "test.sqlite") });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -477,7 +477,7 @@ test("changing your password checks the current one and signs out other devices"
 });
 
 test("hosts edit and cancel rounds with notices to players; golfers edit and delete their scores", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "fairway-"));
+  const directory = await mkdtemp(join(tmpdir(), "golfer-"));
   const server = createApp({ database: join(directory, "test.sqlite") });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -552,7 +552,7 @@ test("hosts edit and cancel rounds with notices to players; golfers edit and del
 });
 
 test("rounds move to Played at their tee time; players log one score per round from it", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "fairway-"));
+  const directory = await mkdtemp(join(tmpdir(), "golfer-"));
   let now = earlyToday();
   const server = createApp({ database: join(directory, "test.sqlite"), clock: () => now });
   server.listen(0, "127.0.0.1");

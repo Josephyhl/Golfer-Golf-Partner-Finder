@@ -1,9 +1,9 @@
 // Fills test accounts (emails ending in @example.test) with demo profiles, photos and
 // game records so profiles have something to show. Real accounts are never changed.
-// Run with: npm run seed:demo   (uses FAIRWAY_DB or server/data/fairway.sqlite)
+// Run with: npm run seed:demo   (uses GOLFER_DB or server/data/golfer.sqlite)
 import { readFileSync } from "node:fs";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { openDatabase } from "./data.js";
+import { pathToFileURL } from "node:url";
+import { databasePath, openDatabase } from "./data.js";
 import { savePhoto, setupPhotos } from "./photos.js";
 
 const personas = [
@@ -68,8 +68,7 @@ export function seedDemo(db) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const path = process.env.FAIRWAY_DB ?? fileURLToPath(new URL("./data/fairway.sqlite", import.meta.url));
-  const db = openDatabase(path);
+  const db = openDatabase(databasePath());
   console.log("Filled " + seedDemo(db) + " test accounts with demo info.");
   db.close();
 }

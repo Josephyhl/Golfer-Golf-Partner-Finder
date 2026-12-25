@@ -5,7 +5,7 @@ import { API, emptyBag, HOLES, scoreSummary, teeStamp } from "../shared/contract
 import { clearSession, encodePassword, newSession, sessionUser, verifyPassword } from "./auth.js";
 import { blockedBetween, hiddenSql, isHidden, setupBlocks } from "./blocks.js";
 import { createCourseFinder, createRegionFinder, MAX_RADIUS_KM } from "./courses.js";
-import { defaultDbPath as dbPath, openDatabase } from "./data.js";
+import { databasePath, defaultDbPath as dbPath, openDatabase } from "./data.js";
 import { getThread, listConversations, messageInput, roundSummary, sendMessage, sendNotice, setupMessages, unreadCount } from "./messages.js";
 import { deletePhoto, photoUrl, photoVersion, readPhoto, savePhoto, sendPhoto, setupPhotos } from "./photos.js";
 import { blockedList, blockGolfer, deleteAccount, fileReport, reportInput, setupReports, unblockGolfer } from "./safety.js";
@@ -529,7 +529,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (process.env.NODE_ENV === "production" && !secure) throw new Error("Set APP_ORIGIN to your HTTPS origin.");
   const port = Number(process.env.PORT ?? 3000);
   const host = process.env.HOST ?? "127.0.0.1";
-  const app = createApp({ database: process.env.FAIRWAY_DB ?? dbPath, origin, secure,
+  const app = createApp({ database: databasePath(), origin, secure,
     clientIpHeader: process.env.CLIENT_IP_HEADER?.toLowerCase() || null });
   // Hosts stop the app with SIGTERM; finish open requests and close the database cleanly.
   process.once("SIGTERM", () => {

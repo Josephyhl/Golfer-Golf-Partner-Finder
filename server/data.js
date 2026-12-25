@@ -1,9 +1,26 @@
-import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import { existsSync, mkdirSync, renameSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 
-export const defaultDbPath = fileURLToPath(new URL("./data/fairway.sqlite", import.meta.url));
+export const defaultDbPath = fileURLToPath(new URL("./data/golfer.sqlite", import.meta.url));
+
+// GOLFER_DB picks the database file. FAIRWAY_DB is its name from before the rename to Golfer.
+export function databasePath(env = process.env) {
+  const path = env.GOLFER_DB ?? env.FAIRWAY_DB ?? defaultDbPath;
+  moveLegacyDatabase(path);
+  return path;
+}
+
+// Earlier builds wrote fairway.sqlite; when golfer.sqlite doesn't exist yet, the old file becomes it.
+function moveLegacyDatabase(path) {
+  if (basename(path) !== "golfer.sqlite" || existsSync(path)) return;
+  const legacy = join(dirname(path), "fairway.sqlite");
+  if (!existsSync(legacy)) return;
+  for (const suffix of ["", "-wal", "-shm"]) {
+    if (existsSync(legacy + suffix)) renameSync(legacy + suffix, path + suffix);
+  }
+}
 
 export function openDatabase(path) {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });

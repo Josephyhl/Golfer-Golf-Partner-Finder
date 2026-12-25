@@ -335,10 +335,12 @@ function playedCard(round) {
 }
 
 // A gentle nudge for a round played in the last 3 days without a score; dismissals are remembered.
-const REMINDER_KEY = "fairway.dismissedScoreReminders";
+const REMINDER_KEY = "golfer.dismissedScoreReminders";
+const LEGACY_REMINDER_KEY = "fairway.dismissedScoreReminders";
 function dismissedReminders() {
   try {
-    return new Set(JSON.parse(localStorage.getItem(REMINDER_KEY) ?? "[]"));
+    const saved = localStorage.getItem(REMINDER_KEY) ?? localStorage.getItem(LEGACY_REMINDER_KEY);
+    return new Set(JSON.parse(saved ?? "[]"));
   } catch {
     return new Set();
   }
@@ -361,6 +363,7 @@ get("score-reminder-close").addEventListener("click", () => {
   dismissed.add(get("score-reminder").round.id);
   // Keep only recent ids; older rounds no longer qualify for a reminder anyway.
   localStorage.setItem(REMINDER_KEY, JSON.stringify([...dismissed].slice(-30)));
+  localStorage.removeItem(LEGACY_REMINDER_KEY);
   renderMyRounds();
   get("my-rounds-title").focus();
 });

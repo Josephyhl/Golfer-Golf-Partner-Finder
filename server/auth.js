@@ -32,11 +32,18 @@ export async function verifyPassword(password, stored) {
   return Boolean(expected) && timingSafeEqual(hash, Buffer.from(expected, "hex"));
 }
 
-function requestToken(request, secure) {
-  const name = secure ? "__Host-fairway_session" : "fairway_session";
+const cookieName = (secure) => secure ? "__Host-golfer_session" : "golfer_session";
+// Before the rename to Golfer the cookie was fairway_session; still read it so nobody is signed out.
+const legacyCookieName = (secure) => secure ? "__Host-fairway_session" : "fairway_session";
+
+function readCookie(request, name) {
   const cookie = request.headers.cookie?.split(";").map((part) => part.trim()).find((part) => part.startsWith(name + "="));
   const token = cookie?.slice(name.length + 1);
   return /^[0-9a-f]{64}$/.test(token ?? "") ? token : null;
+}
+
+function requestToken(request, secure) {
+  return readCookie(request, cookieName(secure)) ?? readCookie(request, legacyCookieName(secure));
 }
 
 export function sessionUser(db, request, secure) {
@@ -48,15 +55,18 @@ export function sessionUser(db, request, secure) {
     .get(hashToken(token), Date.now())?.user_id ?? null;
 }
 
-function cookieValue(token, maxAge, secure) {
-  const name = secure ? "__Host-fairway_session" : "fairway_session";
-  return name + "=" + token + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=" + maxAge + (secure ? "; Secure" : "");
+function cookieValue(request, token, maxAge, secure) {
+  const attributes = "; Path=/; HttpOnly; SameSite=Lax; Max-Age=";
+  const value = cookieName(secure) + "=" + token + attributes + maxAge + (secure ? "; Secure" : "");
+  // Signing in or out also removes an old fairway_session cookie.
+  if (!readCookie(request, legacyCookieName(secure))) return value;
+  return [value, legacyCookieName(secure) + "=" + attributes + "0" + (secure ? "; Secure" : "")];
 }
 
 export function clearSession(db, request, secure) {
   const token = requestToken(request, secure);
   if (token) db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(hashToken(token));
-  return cookieValue("", 0, secure);
+  return cookieValue(request, "", 0, secure);
 }
 
 export function newSession(db, request, user, secure) {
@@ -64,5 +74,5 @@ export function newSession(db, request, user, secure) {
   db.prepare("DELETE FROM sessions WHERE expires <= ?").run(Date.now());
   const token = randomBytes(32).toString("hex");
   db.prepare("INSERT INTO sessions VALUES (?, ?, ?)").run(hashToken(token), user, Date.now() + ttl * 1000);
-  return cookieValue(token, ttl, secure);
+  return cookieValue(request, token, ttl, secure);
 }

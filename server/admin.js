@@ -1,9 +1,9 @@
 // Moderation from the command line: review reports and act on them.
 //   npm run admin -- help
-// Uses the same database as the server (FAIRWAY_DB, or server/data/fairway.sqlite).
+// Uses the same database as the server (GOLFER_DB, or server/data/golfer.sqlite).
 import { pathToFileURL } from "node:url";
 import { teeStamp } from "../shared/contracts.js";
-import { defaultDbPath, openDatabase } from "./data.js";
+import { databasePath, openDatabase } from "./data.js";
 import { roundSummary, sendNotice, setupMessages } from "./messages.js";
 import { setupPhotos } from "./photos.js";
 import { setupBlocks } from "./blocks.js";
@@ -22,7 +22,7 @@ const HELP = `Golfer moderation
   clear-profile <golfer>     Clear a golfer's bio and photos
   golfer <golfer>            A golfer's account and the reports about them`;
 
-export function openModeration(database = process.env.FAIRWAY_DB ?? defaultDbPath) {
+export function openModeration(database = databasePath()) {
   const db = openDatabase(database);
   setupPhotos(db);
   setupMessages(db);

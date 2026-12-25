@@ -67,7 +67,7 @@ npm test
 npm run seed:demo  # optional: sample bios, photos, bags and scores for @example.test accounts
 ```
 
-The database is created automatically at `server/data/fairway.sqlite`. To try the shared feed, create
+The database is created automatically at `server/data/golfer.sqlite`. To try the shared feed, create
 one account in a regular browser window and another in a private window.
 
 | Directory | What's in it |
@@ -243,7 +243,7 @@ idle and starts on the next visit. Deploy changes with `fly deploy`; review repo
 
 Elsewhere:
 
-Use a Node host with a persistent disk for SQLite. Set `FAIRWAY_DB` to a path on
+Use a Node host with a persistent disk for SQLite. Set `GOLFER_DB` to a path on
 that disk (`npm run admin` reads the same variable). Run behind HTTPS with `NODE_ENV=production` and `APP_ORIGIN` set to
 the browser-facing HTTPS origin with no trailing slash. Set `HOST` and `PORT`
 to the host's listen interface and port as needed. Behind a proxy, set `CLIENT_IP_HEADER` to the header
