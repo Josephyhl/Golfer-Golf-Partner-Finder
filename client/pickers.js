@@ -3,14 +3,19 @@
 // so form data, validation and existing "change" listeners work unchanged.
 
 import { dateKey } from "./shared/contracts.js";
+import { locale, t } from "./i18n.js";
 
 const syncers = new WeakMap();
 let openPanel = null;
 let panelId = 0;
 
-const formatDate = (value) => value ? new Intl.DateTimeFormat("en-US", {
+const formatDate = (value) => value ? new Intl.DateTimeFormat(locale(), {
   weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "UTC",
-}).format(new Date(value + "T12:00:00Z")) : "Choose a date";
+}).format(new Date(value + "T12:00:00Z")) : t("Choose a date");
+// Narrow weekday names, Sunday first: "Su Mo …" in English, "日 一 …" in Chinese.
+const weekdays = () => Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat(locale(), {
+  weekday: locale() === "en-US" ? "short" : "narrow", timeZone: "UTC",
+}).format(new Date(Date.UTC(2023, 0, 1 + i))).slice(0, 2));
 const pad = (n) => String(n).padStart(2, "0");
 const isoDay = (year, month, day) => year + "-" + pad(month + 1) + "-" + pad(day);
 
@@ -135,12 +140,13 @@ export function enhanceDate(input) {
   trigger.setAttribute("aria-haspopup", "dialog");
   panel.classList.add("calendar");
   panel.setAttribute("role", "dialog");
-  panel.setAttribute("aria-label", "Choose a date");
+  panel.setAttribute("aria-label", t("Choose a date"));
   let view = null;
   let focusDay = null;
 
   const sync = () => {
     text.textContent = formatDate(input.value);
+    panel.setAttribute("aria-label", t("Choose a date"));
   };
   const allowed = (value) => (!input.min || value >= input.min) && (!input.max || value <= input.max);
 
@@ -149,7 +155,7 @@ export function enhanceDate(input) {
     const heading = document.createElement("div");
     heading.className = "calendar-head";
     const title = document.createElement("strong");
-    title.textContent = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" })
+    title.textContent = new Intl.DateTimeFormat(locale(), { month: "long", year: "numeric", timeZone: "UTC" })
       .format(new Date(Date.UTC(year, month, 1)));
     const nav = (label, step, symbol) => {
       const button = document.createElement("button");
@@ -169,12 +175,12 @@ export function enhanceDate(input) {
       });
       return button;
     };
-    heading.append(nav("Previous month", -1, "‹"), title, nav("Next month", 1, "›"));
+    heading.append(nav(t("Previous month"), -1, "‹"), title, nav(t("Next month"), 1, "›"));
 
     const grid = document.createElement("div");
     grid.className = "calendar-grid";
     grid.setAttribute("role", "grid");
-    for (const day of ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]) {
+    for (const day of weekdays()) {
       const cell = document.createElement("span");
       cell.className = "calendar-weekday";
       cell.textContent = day;
@@ -215,7 +221,7 @@ export function enhanceDate(input) {
       const todayButton = document.createElement("button");
       todayButton.type = "button";
       todayButton.className = "text-button";
-      todayButton.textContent = "Today";
+      todayButton.textContent = t("Today");
       todayButton.addEventListener("click", () => {
         commit(input, today);
         sync();

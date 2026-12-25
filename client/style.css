@@ -405,3 +405,6 @@ dialog.nav-drawer[open]::backdrop{background:#11271d8c}
 .name-row :is(h2,h3){min-width:0}
 .rounds-badge{flex:none;white-space:nowrap;font-size:.82rem;font-weight:750;color:#305a38;background:#edf4e8;border-radius:20px;padding:4px 10px}
 .rounds-badge:empty{display:none}
+
+/* Settings: language */
+.language-field{max-width:280px}

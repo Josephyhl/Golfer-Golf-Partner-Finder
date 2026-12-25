@@ -1,17 +1,28 @@
 import { API, BAG, bagCount, dateKey, emptyBag, HOLES, ironRange, PASSWORD_MIN, TEE_TIMES } from "./shared/contracts.js";
 import * as maplibregl from "./vendor/maplibre-gl.mjs";
 import { enhanceDate, enhanceSelect, syncPickers } from "./pickers.js";
+import { joinNames, language, LANGUAGES, locale, plural, setLanguage, startTranslation, t, translateServer } from "./i18n.js";
 
-const formatDate = (date, options) => new Intl.DateTimeFormat("en-US", {
-  ...options, timeZone: "UTC",
-}).format(new Date(date + "T12:00:00Z"));
-const formatTime = (time) => new Intl.DateTimeFormat("en-US", {
+const formatDate = (date, options) => {
+  // A day number on its own ("24"), without the Chinese 日.
+  if (options.day && Object.keys(options).length === 1) return String(Number(date.slice(8)));
+  return new Intl.DateTimeFormat(locale(), { ...options, timeZone: "UTC" }).format(new Date(date + "T12:00:00Z"));
+};
+const formatTime = (time) => new Intl.DateTimeFormat(locale(), {
   hour: "numeric", minute: "2-digit", timeZone: "UTC",
 }).format(new Date("2000-01-01T" + time + ":00Z"));
-const roundLabel = (count) => count + " " + (count === 1 ? "round" : "rounds");
+// Tee times are Eastern: "7:30 AM ET" / "美东 上午7:30".
+const teeTime = (time) => t("{time} ET", { time: formatTime(time) });
+const holesLabel = (holes) => t("{n} holes", { n: holes });
+const spotsLabel = (available) => available ? plural(available, "{n} spot left", "{n} spots left") : t("Full");
+const milesLabel = (miles) => miles < 10 ? miles.toFixed(1) : String(Math.round(miles));
+const roundLabel = (count) => plural(count, "{n} round", "{n} rounds");
 // Rounds played through the app (hosted or joined, tee time passed), shown by a golfer's name.
-const roundsOnGolfer = (count = 0) => roundLabel(count) + " on Golfer";
+const roundsOnGolfer = (count = 0) => plural(count, "{n} round on Golfer", "{n} rounds on Golfer");
 const get = (id) => document.getElementById(id);
+
+// Record the page's built-in English text and show it in the chosen language.
+startTranslation();
 
 let state = { profile: null, scores: null, posts: [] };
 let loading = true;
@@ -33,7 +44,7 @@ async function request(path, method = "GET", data) {
   }
   const response = await fetch(path, options);
   const payload = await response.json();
-  if (!response.ok) throw new ApiError(response.status, payload.error);
+  if (!response.ok) throw new ApiError(response.status, translateServer(payload.error));
   return payload;
 }
 
@@ -62,7 +73,7 @@ async function refresh() {
     if (state === snapshot) update(home);
   } catch {
     if (state !== snapshot) return;
-    loadError = "Could not refresh rounds. Try again.";
+    loadError = t("Could not refresh rounds. Try again.");
     loading = false;
     renderPosts();
   } finally {
@@ -102,10 +113,10 @@ function gameRow(game, editable = false) {
   info.append(document.createElement("br"));
   const details = document.createElement("span");
   details.className = "muted";
-  details.textContent = formatDate(game.date, {month: "short", day: "numeric", year: "numeric"}) + " · " + game.holes + " holes";
+  details.textContent = formatDate(game.date, {month: "short", day: "numeric", year: "numeric"}) + " · " + holesLabel(game.holes);
   info.append(details);
   const score = document.createElement("strong");
-  score.textContent = game.strokes + " strokes";
+  score.textContent = t("{n} strokes", { n: game.strokes });
   if (!editable) {
     row.append(info, score);
     return row;
@@ -115,8 +126,8 @@ function gameRow(game, editable = false) {
   const edit = document.createElement("button");
   edit.type = "button";
   edit.className = "text-button";
-  edit.textContent = "Edit";
-  edit.setAttribute("aria-label", "Edit score at " + game.course);
+  edit.textContent = t("Edit");
+  edit.setAttribute("aria-label", t("Edit score at {course}", { course: game.course }));
   edit.addEventListener("click", () => openScoreEditor(game));
   side.append(score, edit);
   row.append(info, side);
@@ -124,11 +135,11 @@ function gameRow(game, editable = false) {
 }
 
 const bagGroups = [
-  ["Woods", (bag) => bag.woods.map((club) => [club.club, club])],
+  ["Woods", (bag) => bag.woods.map((club) => [t(club.club), club])],
   ["Hybrids", (bag) => bag.hybrids.map((club) => [club.club, club])],
   ["Irons", (bag) => bag.irons.clubs.length ? [[ironRange(bag.irons.clubs), bag.irons]] : []],
   ["Wedges", (bag) => bag.wedges.map((club) => [club.loft + "°", club])],
-  ["Putter", (bag) => bag.putter ? [["Putter", bag.putter]] : []],
+  ["Putter", (bag) => bag.putter ? [[t("Putter"), bag.putter]] : []],
 ];
 
 // Lists a bag's clubs by group; returns how many clubs it holds.
@@ -139,7 +150,7 @@ function renderBag(container, bag) {
     const group = document.createElement("div");
     group.className = "bag-group";
     const heading = document.createElement("h4");
-    heading.textContent = title;
+    heading.textContent = t(title);
     const list = document.createElement("ul");
     list.append(...items.map(([label, { brand, model }]) => {
       const item = document.createElement("li");
@@ -150,7 +161,7 @@ function renderBag(container, bag) {
       name.className = "club-name";
       name.textContent = [brand, model].filter(Boolean).join(" ");
       if (!name.textContent) {
-        name.textContent = "Brand not set";
+        name.textContent = t("Brand not set");
         name.classList.add("muted");
       }
       item.append(badge, name);
@@ -209,17 +220,17 @@ function renderPosts() {
   const posts = state.posts.filter((post) => (!holes || post.holes === Number(holes)) &&
     (!byDistance || (milesAway(post) ?? Infinity) <= miles));
 
-  let count = loading ? "Loading rounds…" : loadError || roundLabel(posts.length) + " found";
+  let count = loading ? t("Loading rounds…") : loadError || plural(posts.length, "{n} round found", "{n} rounds found");
   if (!loading && !loadError && miles && !myLocation.point) {
-    count += myLocation.asking ? " · Finding your location…"
-      : " · Allow location access to filter by distance.";
+    count += " · " + (myLocation.asking ? t("Finding your location…")
+      : t("Allow location access to filter by distance."));
   }
   get("result-count").textContent = count;
   get("posts").replaceChildren(...posts.map((post) => postCard(post, "posts")));
   if (!posts.length && !loading && !loadError) {
     const empty = document.createElement("p");
     empty.className = "card";
-    empty.textContent = state.posts.length ? "No rounds match these filters." : "No upcoming rounds yet. Post a round to get started.";
+    empty.textContent = state.posts.length ? t("No rounds match these filters.") : t("No upcoming rounds yet. Post a round to get started.");
     get("posts").append(empty);
   }
 }
@@ -234,7 +245,7 @@ function renderMyRounds() {
   get("guest-my-rounds").hidden = signedIn || loading;
   // The empty card says it when there are none, so the count only shows with rounds (or while loading).
   get("my-rounds-count").hidden = !signedIn || (!loading && !loadError && !upcoming.length);
-  get("my-rounds-count").textContent = loading ? "Loading rounds…" : loadError || roundLabel(upcoming.length);
+  get("my-rounds-count").textContent = loading ? t("Loading rounds…") : loadError || roundLabel(upcoming.length);
   get("my-round-list").replaceChildren(...upcoming.map((post) => postCard(post, "my-round-list")));
   get("my-rounds-empty").hidden = !signedIn || loading || Boolean(loadError) || upcoming.length > 0;
   document.querySelectorAll("#my-rounds .round-section").forEach((section) => { section.hidden = !signedIn; });
@@ -256,9 +267,8 @@ const roundDay = (date) => formatDate(date, { weekday: "short", month: "short", 
 // "with Maya and Alex", from a played round's other golfers.
 function playedWith(players) {
   const others = players.filter((player) => !player.you).map((player) => player.name.split(" ")[0]);
-  if (!others.length) return "Just you";
-  if (others.length === 1) return "with " + others[0];
-  return "with " + others.slice(0, -1).join(", ") + " and " + others.at(-1);
+  if (!others.length) return t("Just you");
+  return t("with {names}", { names: joinNames(others) });
 }
 
 function playedCard(round) {
@@ -281,15 +291,15 @@ function playedCard(round) {
   link.type = "button";
   link.className = "course course-link";
   link.textContent = round.course;
-  link.setAttribute("aria-label", "View details for " + round.course);
+  link.setAttribute("aria-label", t("View details for {course}", { course: round.course }));
   title.append(link);
   const status = document.createElement("span");
   status.className = "status";
-  status.textContent = round.own ? "Hosted" : "Played";
+  status.textContent = round.own ? t("Hosted") : t("Played");
   top.append(title, status);
   const meta = document.createElement("p");
   meta.className = "played-meta muted";
-  meta.textContent = roundDay(round.date) + " · " + formatTime(round.time) + " ET · " + round.holes + " holes";
+  meta.textContent = roundDay(round.date) + " · " + teeTime(round.time) + " · " + holesLabel(round.holes);
 
   const bottom = document.createElement("div");
   bottom.className = "post-bottom";
@@ -311,9 +321,9 @@ function playedCard(round) {
   const score = document.createElement("button");
   score.type = "button";
   score.className = round.score ? "secondary played-score logged" : "primary played-score";
-  score.textContent = round.score ? "You shot " + round.score.strokes : "Log score";
-  score.setAttribute("aria-label", round.score ? "Edit your score of " + round.score.strokes + " at " + round.course
-    : "Log your score at " + round.course);
+  score.textContent = round.score ? t("You shot {n}", { n: round.score.strokes }) : t("Log score");
+  score.setAttribute("aria-label", round.score ? t("Edit your score of {n} at {course}", { n: round.score.strokes, course: round.course })
+    : t("Log your score at {course}", { course: round.course }));
   score.addEventListener("click", () => openRoundScore(round));
   bottom.append(people, score);
   main.append(top, meta, bottom);
@@ -342,7 +352,7 @@ function renderScoreReminder(played) {
   reminder.hidden = !round;
   if (!round) return;
   reminder.round = round;
-  get("score-reminder-text").textContent = "How did it go at " + round.course + " on " + roundDay(round.date) + "?";
+  get("score-reminder-text").textContent = t("How did it go at {course} on {day}?", { course: round.course, day: roundDay(round.date) });
 }
 
 get("score-reminder-log").addEventListener("click", () => openRoundScore(get("score-reminder").round));
@@ -362,30 +372,30 @@ function postCard(post, listId) {
   set(".month", formatDate(post.date, {month: "short"}));
   set(".day", formatDate(post.date, {day: "numeric"}));
   set(".course", post.course);
-  set(".status", available ? available + (available === 1 ? " spot left" : " spots left") : "Full");
+  set(".status", spotsLabel(available));
   const distance = milesAway(post);
-  set(".post-meta", formatTime(post.time) + " ET" +
-    (distance === null ? "" : " · " + (distance < 10 ? distance.toFixed(1) : Math.round(distance)) + " mi away"));
+  set(".post-meta", teeTime(post.time) +
+    (distance === null ? "" : " · " + t("{miles} mi away", { miles: milesLabel(distance) })));
   set(".post-note", post.note);
   fillAvatar(card.querySelector(".host-avatar"), host, post.hostAvatar);
-  set(".host-name", post.own ? "Hosted by you" : "Hosted by " + host);
-  showTags(card.querySelector(".post-tags"), [post.holes + " holes"]);
+  set(".host-name", post.own ? t("Hosted by you") : t("Hosted by {name}", { name: host }));
+  showTags(card.querySelector(".post-tags"), [holesLabel(post.holes)]);
   const article = card.querySelector("article");
-  card.querySelector(".course-link").setAttribute("aria-label", "View details for " + post.course);
+  card.querySelector(".course-link").setAttribute("aria-label", t("View details for {course}", { course: post.course }));
   article.addEventListener("click", (event) => {
     if (!event.target.closest(".join")) openRound(post.id);
   });
   const button = card.querySelector(".join");
-  button.textContent = post.own ? "Your post" : joined ? "Leave round" : available ? "Join round" : "Full";
+  button.textContent = post.own ? t("Your post") : joined ? t("Leave round") : available ? t("Join round") : t("Full");
   button.disabled = Boolean(post.own || (!joined && !available));
   button.dataset.postId = post.id;
-  button.setAttribute("aria-label", button.textContent + " at " + post.course);
+  button.setAttribute("aria-label", t("{action} at {course}", { action: button.textContent, course: post.course }));
   button.addEventListener("click", async () => {
     if (!requireAccount()) return;
     button.disabled = true;
     try {
       await save(API.join(post.id), joined ? "DELETE" : "PUT", undefined,
-        joined ? "You left this round." : "You joined this round.");
+        joined ? t("You left this round.") : t("You joined this round."));
       const list = get(listId);
       // Keep focus on the button; if the card left the list, move to the next card or the empty state's link.
       (list.querySelector('[data-post-id="' + post.id + '"]') ?? list.querySelector(".join") ??
@@ -404,7 +414,7 @@ function renderProfile() {
   const { profile, scores } = state;
   const account = get("account");
   account.classList.toggle("signed-in", Boolean(profile));
-  account.setAttribute("aria-label", profile ? "Settings for " + profile.name : "Sign in");
+  account.setAttribute("aria-label", profile ? t("Settings for {name}", { name: profile.name }) : t("Sign in"));
   get("account-icon").toggleAttribute("hidden", Boolean(profile));
   get("account-initials").hidden = !profile;
   if (profile) fillAvatar(get("account-initials"), profile.name, profile.avatar);
@@ -419,7 +429,7 @@ function renderProfile() {
   if (!profile) return;
   fillAvatar(get("avatar"), profile.name, profile.avatar);
   const clubs = renderBag(get("bag-list"), profile.bag);
-  get("bag-count").textContent = clubs + (clubs === 1 ? " club" : " clubs") + " of " + BAG.maxClubs;
+  get("bag-count").textContent = plural(clubs, "{n} club of {max}", "{n} clubs of {max}", { max: BAG.maxClubs });
   get("bag-count").hidden = clubs === 0;
   get("bag-empty").hidden = clubs > 0;
   showCover(get("profile-cover"), profile.cover);
@@ -428,7 +438,7 @@ function renderProfile() {
   get("profile-rounds").textContent = roundsOnGolfer(profile.roundsPlayed);
   get("profile-location").textContent = profile.location;
   get("profile-bio").textContent = profile.bio;
-  showTags(get("profile-tags"), [profile.skill]);
+  showTags(get("profile-tags"), [t(profile.skill)]);
   for (const holes of HOLES) {
     const { count, average } = scores.averages[holes];
     get("avg-" + holes).textContent = average === null ? "—" : average.toFixed(1);
@@ -454,7 +464,7 @@ function renderProfile() {
     name.textContent = course;
     const total = document.createElement("span");
     total.className = "muted";
-    total.textContent = roundLabel(count) + " · Best: " + best.strokes + " strokes (" + best.holes + " holes)";
+    total.textContent = roundLabel(count) + " · " + t("Best: {n} strokes ({holes} holes)", { n: best.strokes, holes: best.holes });
     text.append(name, total);
     item.append(rank, text);
     return item;
@@ -496,7 +506,7 @@ function renderPage() {
     if (page === current) get(page.link).setAttribute("aria-current", "page");
     else get(page.link).removeAttribute("aria-current");
   }
-  document.title = current.title;
+  document.title = t(current.title);
   if (current.id === "messages") void showMessages();
   if (current.id === "home") void showHomeMap();
   if (current.id === "settings") void renderLocationSetting();
@@ -518,12 +528,12 @@ async function save(path, method, data, message) {
 function setAuthMode(registering) {
   authRegistering = registering;
   const form = get("auth-form");
-  get("auth-title").textContent = registering ? "Create an account" : "Sign in";
-  get("auth-submit").textContent = registering ? "Create account" : "Sign in";
-  get("auth-mode").textContent = registering ? "Already have an account? Sign in" : "Create an account";
+  get("auth-title").textContent = registering ? t("Create an account") : t("Sign in");
+  get("auth-submit").textContent = registering ? t("Create account") : t("Sign in");
+  get("auth-mode").textContent = registering ? t("Already have an account? Sign in") : t("Create an account");
   get("register-name").hidden = !registering;
   get("auth-password-hint").hidden = !registering;
-  get("auth-password-hint").textContent = "Use at least " + PASSWORD_MIN + " characters.";
+  get("auth-password-hint").textContent = t("Use at least {n} characters.", { n: PASSWORD_MIN });
   form.elements.namedItem("name").required = registering;
   form.elements.password.autocomplete = registering ? "new-password" : "current-password";
   form.querySelector(".form-error").hidden = true;
@@ -550,7 +560,7 @@ function wireForm(dialog, form, submit) {
       await submit(data);
       dialog.close();
     } catch (error) {
-      errorMessage.textContent = error instanceof ApiError ? error.message : "Could not reach the server. Try again.";
+      errorMessage.textContent = error instanceof ApiError ? error.message : t("Could not reach the server. Try again.");
       errorMessage.hidden = false;
       if (error.status === 401 && form.id !== "auth-form") await refresh();
     } finally {
@@ -575,7 +585,7 @@ function setupDialog(id, trigger, prepare, submit) {
 
 const authForm = get("auth-form");
 wireForm(get("auth-dialog"), authForm, (data) => save(
-  authRegistering ? API.register : API.login, "POST", data, authRegistering ? "Account created." : "Signed in.",
+  authRegistering ? API.register : API.login, "POST", data, authRegistering ? t("Account created.") : t("Signed in."),
 ));
 get("auth-mode").addEventListener("click", () => setAuthMode(!authRegistering));
 get("profile-signin").addEventListener("click", requireAccount);
@@ -615,7 +625,7 @@ function renderDrawer() {
   if (!profile) return;
   fillAvatar(get("drawer-avatar"), profile.name, profile.avatar);
   get("drawer-name").textContent = profile.name;
-  get("drawer-detail").textContent = [profile.skill, profile.location].filter(Boolean).join(" · ") || "View your profile";
+  get("drawer-detail").textContent = [t(profile.skill), profile.location].filter(Boolean).join(" · ") || t("View your profile");
 }
 
 function closeSettings() {
@@ -650,10 +660,10 @@ get("settings-edit").addEventListener("click", () => {
 async function signOut(button, focusAfter) {
   button.disabled = true;
   try {
-    await save(API.logout, "POST", undefined, "Signed out.");
+    await save(API.logout, "POST", undefined, t("Signed out."));
     focusAfter.focus();
   } catch {
-    notify("Could not sign out. Try again.");
+    notify(t("Could not sign out. Try again."));
   } finally {
     button.disabled = false;
   }
@@ -664,7 +674,8 @@ get("settings-page-edit").addEventListener("click", () => get("edit-profile").cl
 get("settings-signin").addEventListener("click", requireAccount);
 get("settings-locate").addEventListener("click", askForLocation);
 
-get("password-hint").textContent = "Use at least " + PASSWORD_MIN + " characters.";
+const passwordHint = () => { get("password-hint").textContent = t("Use at least {n} characters.", { n: PASSWORD_MIN }); };
+passwordHint();
 get("password-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = get("password-form");
@@ -677,9 +688,9 @@ get("password-form").addEventListener("submit", async (event) => {
   };
   error.hidden = true;
   get("password-done").hidden = true;
-  if (!current.value) return showError("Enter your current password.", current);
-  if (password.value.length < PASSWORD_MIN) return showError("Use at least " + PASSWORD_MIN + " characters for the new password.", password);
-  if (password.value !== confirm.value) return showError("The new passwords don't match.", confirm);
+  if (!current.value) return showError(t("Enter your current password."), current);
+  if (password.value.length < PASSWORD_MIN) return showError(t("Use at least {n} characters for the new password.", { n: PASSWORD_MIN }), password);
+  if (password.value !== confirm.value) return showError(t("The new passwords don't match."), confirm);
   const button = form.querySelector("[type=submit]");
   button.disabled = true;
   try {
@@ -687,7 +698,7 @@ get("password-form").addEventListener("submit", async (event) => {
     form.reset();
     get("password-done").hidden = false;
   } catch (failure) {
-    showError(failure instanceof ApiError ? failure.message : "Could not reach the server. Try again.",
+    showError(failure instanceof ApiError ? failure.message : t("Could not reach the server. Try again."),
       failure.status === 400 && failure.message.includes("current") ? current : null);
     if (failure.status === 401) await refresh();
   } finally {
@@ -717,13 +728,13 @@ async function renderLocationSetting() {
   }
   const on = permission === "granted";
   const badge = get("settings-location-state");
-  badge.textContent = on ? "On" : permission === "denied" ? "Blocked" : "Not set";
+  badge.textContent = on ? t("On") : permission === "denied" ? t("Blocked") : t("Not set");
   badge.classList.toggle("off", !on);
   get("settings-location-help").textContent = on
-    ? "Used to center the map on you, name your town and filter rounds by distance. Your exact position stays in your browser."
+    ? t("Used to center the map on you, name your town and filter rounds by distance. Your exact position stays in your browser.")
     : permission === "denied"
-      ? "Your browser blocks location for this site. Allow it in the browser's site settings to see nearby rounds."
-      : "Allow location to center the map on you and filter rounds by distance.";
+      ? t("Your browser blocks location for this site. Allow it in the browser's site settings to see nearby rounds.")
+      : t("Allow location to center the map on you and filter rounds by distance.");
   get("settings-locate").hidden = permission !== "prompt";
 }
 
@@ -731,7 +742,7 @@ setupDialog("profile", "edit-profile", (fields) => {
   for (const key of ["name", "location", "skill", "bio"]) fields.namedItem(key).value = state.profile[key];
   photoError("");
   renderPhotoEditor();
-}, (data) => save(API.profile, "PUT", data, "Profile saved."));
+}, (data) => save(API.profile, "PUT", data, t("Profile saved.")));
 
 setupDialog("bag", "edit-bag", () => {
   const { bag } = state.profile;
@@ -747,7 +758,7 @@ setupDialog("bag", "edit-bag", () => {
   get("putter-brand").value = bag.putter?.brand ?? "";
   get("putter-model").value = bag.putter?.model ?? "";
   updateBagTotal();
-}, () => save(API.bag, "PUT", readBag(), "Bag saved."));
+}, () => save(API.bag, "PUT", readBag(), t("Bag saved.")));
 
 // The score dialog logs a new round, or edits one when editingScore holds its id. Logging from a
 // played round (scoreRound) takes the course, date and holes from that round.
@@ -758,9 +769,9 @@ function setScoreMode(id, round = null) {
   scoreRound = round;
   get("score-form").classList.toggle("score-linked", Boolean(round));
   get("score-round").hidden = !round;
-  if (round) get("score-round").textContent = round.course + " · " + roundDay(round.date) + " · " + round.holes + " holes";
-  get("score-title").textContent = id ? "Edit score" : round ? "Log your score" : "Log a round";
-  get("score-submit").textContent = id ? "Save changes" : "Save score";
+  if (round) get("score-round").textContent = round.course + " · " + roundDay(round.date) + " · " + holesLabel(round.holes);
+  get("score-title").textContent = id ? t("Edit score") : round ? t("Log your score") : t("Log a round");
+  get("score-submit").textContent = id ? t("Save changes") : t("Save score");
   get("score-delete").hidden = !id;
   get("score-delete-confirm").hidden = true;
   get("score-delete-start").hidden = false;
@@ -772,9 +783,9 @@ setupDialog("score", "add-score", (fields) => {
   fields.date.max = dateKey();
 }, (data) => {
   const score = { ...data, holes: Number(data.holes), strokes: Number(data.strokes) };
-  if (scoreRound) return save(API.scores, "POST", { round: scoreRound.id, strokes: score.strokes }, "Score logged.");
-  return editingScore ? save(API.score(editingScore), "PUT", score, "Score updated.")
-    : save(API.scores, "POST", score, "Score logged.");
+  if (scoreRound) return save(API.scores, "POST", { round: scoreRound.id, strokes: score.strokes }, t("Score logged."));
+  return editingScore ? save(API.score(editingScore), "PUT", score, t("Score updated."))
+    : save(API.scores, "POST", score, t("Score logged."));
 });
 
 function openScoreEditor(game) {
@@ -832,9 +843,9 @@ get("score-delete-yes").addEventListener("click", async () => {
   try {
     update(await request(API.score(editingScore), "DELETE"));
     get("score-dialog").close();
-    notify("Score deleted.");
+    notify(t("Score deleted."));
   } catch (failure) {
-    error.textContent = failure instanceof ApiError ? failure.message : "Could not reach the server. Try again.";
+    error.textContent = failure instanceof ApiError ? failure.message : t("Could not reach the server. Try again.");
     error.hidden = false;
   } finally {
     button.disabled = false;
@@ -888,7 +899,7 @@ function selectCourse(name) {
   courseMap.markers.get(name)?.getElement().classList.add("selected");
   if (name) {
     get("post-form").elements.course.value = name;
-    setMapStatus("Selected " + name + ".");
+    setMapStatus(t("Selected {name}.", { name }));
   }
 }
 
@@ -896,7 +907,7 @@ function coursePin(name) {
   const pin = document.createElement("button");
   pin.type = "button";
   pin.className = "course-pin";
-  pin.setAttribute("aria-label", "Choose " + name);
+  pin.setAttribute("aria-label", t("Choose {name}", { name }));
   const dot = document.createElement("span");
   dot.className = "pin-dot";
   dot.textContent = "⛳";
@@ -915,7 +926,7 @@ async function loadCourses() {
   const center = courseMap.map.getCenter();
   if (courseMap.loadedAt && courseMap.loadedAt.distanceTo(center) < 8000) return;
   courseMap.loadedAt = center;
-  setMapStatus("Finding golf courses nearby…");
+  setMapStatus(t("Finding golf courses nearby…"));
   try {
     const { courses, missing } = await request(API.courses + "?lat=" + center.lat.toFixed(4) + "&lng=" + center.lng.toFixed(4));
     for (const course of courses) {
@@ -924,12 +935,12 @@ async function loadCourses() {
         .setLngLat([course.lng, course.lat]).addTo(courseMap.map);
       courseMap.markers.set(course.name, marker);
     }
-    setMapStatus((courses.length ? "Tap a pin to choose that course. Drag the map to see more."
-      : "No golf courses found here. Drag the map or type the course name.") +
-      (missing ? " Part of this area didn't load; drag the map a little to try again." : ""));
+    setMapStatus((courses.length ? t("Tap a pin to choose that course. Drag the map to see more.")
+      : t("No golf courses found here. Drag the map or type the course name.")) +
+      (missing ? " " + t("Part of this area didn't load; drag the map a little to try again.") : ""));
   } catch (error) {
     courseMap.loadedAt = null;
-    setMapStatus(error instanceof ApiError ? error.message : "Could not load nearby courses. Type the course name instead.");
+    setMapStatus(error instanceof ApiError ? error.message : t("Could not load nearby courses. Type the course name instead."));
   }
 }
 
@@ -946,9 +957,22 @@ function loadMapStyle() {
 }
 
 // Creates a minimal map in a container and waits for it to finish loading.
+// MapLibre's own control text in Chinese (English is its default). Applies to maps created afterwards.
+const mapLocale = () => language() === "zh" ? {
+  "Map.Title": "地图",
+  "NavigationControl.ZoomIn": "放大",
+  "NavigationControl.ZoomOut": "缩小",
+  "NavigationControl.ResetBearing": "重置方向",
+  "AttributionControl.ToggleAttribution": "显示或隐藏版权信息",
+  "AttributionControl.MapFeedback": "地图反馈",
+  "CooperativeGesturesHandler.WindowsHelpText": "按住 Ctrl 并滚动以缩放地图",
+  "CooperativeGesturesHandler.MacHelpText": "按住 ⌘ 并滚动以缩放地图",
+  "CooperativeGesturesHandler.MobileHelpText": "用两根手指移动地图",
+} : {};
+
 async function newMap(container, center, zoom, options = {}) {
   const map = new maplibregl.Map({
-    container, style: structuredClone(await loadMapStyle()), center, zoom, ...options,
+    container, style: structuredClone(await loadMapStyle()), center, zoom, ...options, locale: mapLocale(),
     attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false, touchPitch: false,
   });
   map.touchZoomRotate.disableRotation();
@@ -973,7 +997,7 @@ async function openCourseMap() {
   try {
     await courseMap.ready;
   } catch {
-    setMapStatus("The map could not load. Type the course name instead.");
+    setMapStatus(t("The map could not load. Type the course name instead."));
     return;
   }
   courseMap.map.resize();
@@ -981,7 +1005,7 @@ async function openCourseMap() {
     void loadCourses();
     return;
   }
-  setMapStatus("Finding your location…");
+  setMapStatus(t("Finding your location…"));
   if (!navigator.geolocation) {
     courseMap.located = true;
     void loadCourses();
@@ -992,14 +1016,14 @@ async function openCourseMap() {
     const here = [coords.longitude, coords.latitude];
     const dot = document.createElement("div");
     dot.className = "you-dot";
-    dot.title = "You are here";
+    dot.title = t("You are here");
     new maplibregl.Marker({ element: dot }).setLngLat(here).addTo(courseMap.map);
     courseMap.map.jumpTo({ center: here, zoom: 11 });
     void loadCourses();
   }, () => {
     courseMap.located = true;
     void loadCourses().then(() => {
-      if (courseMap.markers.size) setMapStatus("Showing Boston. Allow location access to center the map on you.");
+      if (courseMap.markers.size) setMapStatus(t("Showing Boston. Allow location access to center the map on you."));
     });
   }, { timeout: 8000, maximumAge: 10 * 60 * 1000 });
 }
@@ -1012,9 +1036,10 @@ const homeMap = {
 const courseKey = (name) => name.trim().toLowerCase();
 
 function setHomeStatus(message = homeMap.status) {
+  // Kept in English and translated when shown, so a language change updates it.
   homeMap.status = message;
-  get("home-map-status").textContent = message +
-    (homeMap.noLocation ? " Allow location access to see yourself on the map." : "");
+  get("home-map-status").textContent = t(message) +
+    (homeMap.noLocation ? " " + t("Allow location access to see yourself on the map.") : "");
 }
 
 // Places to pin: every nearby course, plus positions of rounds at courses the map doesn't know.
@@ -1075,7 +1100,7 @@ function renderHomePins() {
     pin.place = place;
     pin.classList.toggle("has-rounds", count > 0);
     pin.querySelector(".pin-label").textContent = place.name;
-    pin.setAttribute("aria-label", place.name + ", " + (count ? roundLabel(count) : "no rounds posted"));
+    pin.setAttribute("aria-label", place.name + ", " + (count ? roundLabel(count) : t("no rounds posted")));
     let badge = pin.querySelector(".pin-count");
     if (count && !badge) {
       badge = document.createElement("span");
@@ -1118,7 +1143,7 @@ function setMapPill(state) {
   pill.hidden = !state;
   if (!state) return;
   pill.dataset.state = state;
-  pill.textContent = labels[state];
+  pill.textContent = t(labels[state]);
   pill.disabled = state === "loading";
   pill.classList.toggle("loading", state === "loading");
 }
@@ -1147,7 +1172,7 @@ async function loadHomeCourses(force = false) {
   homeMap.attempt = attempt;
   homeMap.loading = true;
   setMapPill("loading");
-  setHomeStatus("Finding golf courses in this area…");
+  setHomeStatus(("Finding golf courses in this area…"));
   let pill = null;
   try {
     const { courses, missing } = await request(API.courses + "?lat=" + center.lat.toFixed(4) + "&lng=" + center.lng.toFixed(4) + "&radius=" + radius);
@@ -1156,15 +1181,15 @@ async function loadHomeCourses(force = false) {
     renderHomePins();
     // Guests only see areas someone has already loaded; signed-in golfers can retry the rest.
     if (missing) pill = signedIn ? "retry" : "signin";
-    setHomeStatus(courses.length ? "Tap a course to see its rounds. Dark pins have rounds posted."
+    setHomeStatus((courses.length ? "Tap a course to see its rounds. Dark pins have rounds posted."
       : missing ? (signedIn ? "Courses here didn't load. Tap Search this area to try again." : "Sign in to see golf courses in new areas.")
-        : "No golf courses found here. Drag the map to look around.");
+        : "No golf courses found here. Drag the map to look around."));
   } catch {
     if (attempt !== homeMap.attempt) return;
     homeMap.loadedAt = null;
     renderHomePins();
     pill = "retry";
-    setHomeStatus("Courses here didn't load. The course database is busy; tap Search this area to try again.");
+    setHomeStatus(("Courses here didn't load. The course database is busy; tap Search this area to try again."));
   }
   homeMap.loading = false;
   homeMap.pillAfterLoad = pill;
@@ -1187,9 +1212,9 @@ function locateOnHomeMap() {
     if (!homeMap.you) {
       const dot = document.createElement("div");
       dot.className = "you-dot";
-      dot.title = "You are here";
+      dot.title = t("You are here");
       dot.setAttribute("role", "img");
-      dot.setAttribute("aria-label", "Your location");
+      dot.setAttribute("aria-label", t("Your location"));
       homeMap.you = new maplibregl.Marker({ element: dot }).setLngLat(here).addTo(homeMap.map);
       homeMap.map.jumpTo({ center: here, zoom: 11 });
       homeMap.map.once("idle", () => void showHomeTown(here));
@@ -1248,7 +1273,7 @@ async function showHomeMap() {
     await homeMap.ready;
     homeMap.map.resize();
   } catch {
-    setHomeStatus("The map could not load. All rounds are listed below.");
+    setHomeStatus(("The map could not load. All rounds are listed below."));
   }
 }
 
@@ -1259,10 +1284,10 @@ function openCoursePlace(place) {
   coursePlace = place;
   get("course-name").textContent = place.name;
   const rounds = [...place.rounds].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-  const meta = [rounds.length ? roundLabel(rounds.length) + " posted" : "No rounds yet"];
+  const meta = [rounds.length ? plural(rounds.length, "{n} round posted", "{n} rounds posted") : t("No rounds yet")];
   if (homeMap.you) {
     const miles = homeMap.you.getLngLat().distanceTo(new maplibregl.LngLat(place.lng, place.lat)) / 1609.34;
-    meta.push((miles < 10 ? miles.toFixed(1) : Math.round(miles)) + " mi from you");
+    meta.push(t("{miles} mi from you", { miles: milesLabel(miles) }));
   }
   get("course-meta").textContent = meta.join(" · ");
   get("course-rounds").replaceChildren(...rounds.map((post) => {
@@ -1280,13 +1305,13 @@ function openCoursePlace(place) {
     const main = document.createElement("div");
     main.className = "course-round-main";
     const when = document.createElement("strong");
-    when.textContent = formatDate(post.date, { weekday: "short" }) + " · " + formatTime(post.time) + " ET · " + post.holes + " holes";
+    when.textContent = formatDate(post.date, { weekday: "short" }) + " · " + teeTime(post.time) + " · " + holesLabel(post.holes);
     const who = document.createElement("span");
-    who.textContent = "Hosted by " + post.host;
+    who.textContent = t("Hosted by {name}", { name: post.host });
     main.append(when, who);
     const status = document.createElement("span");
     status.className = "status";
-    status.textContent = post.available ? post.available + (post.available === 1 ? " spot left" : " spots left") : "Full";
+    status.textContent = spotsLabel(post.available);
     button.append(tile, main, status);
     button.addEventListener("click", () => {
       get("course-dialog").close();
@@ -1346,7 +1371,7 @@ async function sendPhoto(kind, blob) {
     method: "PUT", headers: { "Content-Type": blob.type }, body: blob,
   } : { method: "DELETE" });
   const payload = await response.json();
-  if (!response.ok) throw new ApiError(response.status, payload.error);
+  if (!response.ok) throw new ApiError(response.status, translateServer(payload.error));
   update(payload);
 }
 
@@ -1363,12 +1388,12 @@ get("photo-file").addEventListener("change", async () => {
   buttons.forEach((button) => { button.disabled = true; });
   try {
     const blob = await resizeImage(file, ...photoSizes[photoKind]).catch(() => {
-      throw new ApiError(0, "Couldn't read that image. Try a JPEG or PNG.");
+      throw new ApiError(0, t("Couldn't read that image. Try a JPEG or PNG."));
     });
     await sendPhoto(photoKind, blob);
-    notify(photoKind === "avatar" ? "Photo updated." : "Cover updated.");
+    notify(photoKind === "avatar" ? t("Photo updated.") : t("Cover updated."));
   } catch (error) {
-    photoError(error instanceof ApiError ? error.message : "Could not upload. Try again.");
+    photoError(error instanceof ApiError ? error.message : t("Could not upload. Try again."));
   } finally {
     buttons.forEach((button) => { button.disabled = false; });
   }
@@ -1378,13 +1403,13 @@ document.querySelectorAll("[data-remove]").forEach((button) => button.addEventLi
   try {
     await sendPhoto(button.dataset.remove);
   } catch (error) {
-    photoError(error instanceof ApiError ? error.message : "Could not remove. Try again.");
+    photoError(error instanceof ApiError ? error.message : t("Could not remove. Try again."));
   }
 }));
 
 // ---- Edit bag ----
 const bagChoices = { woods: BAG.woods, hybrids: BAG.hybrids, wedges: BAG.wedges };
-const clubLabel = (kind, value) => kind === "wedges" ? value + "°" : value;
+const clubLabel = (kind, value) => kind === "wedges" ? value + "°" : t(value);
 
 function removeRow(row) {
   const trigger = row.querySelector(".picker-trigger");
@@ -1399,23 +1424,23 @@ function clubRow(section, club = {}) {
   const used = [...section.querySelectorAll("select")].map((select) => select.value);
   const choice = club[field] ?? bagChoices[kind].find((value) => !used.includes(String(value)));
   const select = document.createElement("select");
-  select.setAttribute("aria-label", kind === "wedges" ? "Loft" : "Club");
+  select.setAttribute("aria-label", kind === "wedges" ? t("Loft") : t("Club"));
   select.append(...bagChoices[kind].map((value) => new Option(clubLabel(kind, value), value)));
   select.value = choice;
   const brand = document.createElement("input");
-  brand.placeholder = "Brand";
+  brand.placeholder = t("Brand");
   brand.maxLength = 30;
   brand.value = club.brand ?? "";
-  brand.setAttribute("aria-label", "Brand");
+  brand.setAttribute("aria-label", t("Brand"));
   const model = document.createElement("input");
-  model.placeholder = "Model";
+  model.placeholder = t("Model");
   model.maxLength = 40;
   model.value = club.model ?? "";
-  model.setAttribute("aria-label", "Model");
+  model.setAttribute("aria-label", t("Model"));
   const remove = document.createElement("button");
   remove.type = "button";
   remove.className = "close remove-club";
-  remove.setAttribute("aria-label", "Remove club");
+  remove.setAttribute("aria-label", t("Remove club"));
   remove.textContent = "×";
   remove.addEventListener("click", () => {
     removeRow(row);
@@ -1450,7 +1475,8 @@ function updateBagTotal() {
   const bag = readBag();
   const count = bagCount(bag);
   const total = get("bag-total");
-  total.textContent = count + " of " + BAG.maxClubs + " clubs" + (count > BAG.maxClubs ? " — remove " + (count - BAG.maxClubs) : "");
+  total.textContent = t("{n} of {max} clubs", { n: count, max: BAG.maxClubs }) +
+    (count > BAG.maxClubs ? " — " + t("remove {n}", { n: count - BAG.maxClubs }) : "");
   total.classList.toggle("over", count > BAG.maxClubs);
   for (const section of document.querySelectorAll("#bag-form [data-kind]")) {
     section.querySelector(".add-club").disabled = section.querySelectorAll(".club-row").length >= bagChoices[section.dataset.kind].length;
@@ -1484,7 +1510,7 @@ const messagesView = { thread: null, conversations: [], timer: null };
 function formatStamp(ms) {
   const date = new Date(ms);
   const sameDay = date.toDateString() === new Date().toDateString();
-  return new Intl.DateTimeFormat("en-US", sameDay ? { hour: "numeric", minute: "2-digit" }
+  return new Intl.DateTimeFormat(locale(), sameDay ? { hour: "numeric", minute: "2-digit" }
     : { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(date);
 }
 
@@ -1494,7 +1520,7 @@ function setUnread(count) {
     get(id).hidden = !count;
     get(id).textContent = count > 9 ? "9+" : String(count);
   }
-  get("menu-button").setAttribute("aria-label", count ? "Menu, " + count + " unread messages" : "Menu");
+  get("menu-button").setAttribute("aria-label", count ? t("Menu, {n} unread messages", { n: count }) : t("Menu"));
 }
 
 const threadId = () => Number(/^#messages\/(\d+)$/.exec(location.hash)?.[1]) || null;
@@ -1510,15 +1536,16 @@ function messageBubbles(container, messages) {
         about.type = "button";
         about.addEventListener("click", () => openRound(message.post.id));
       }
-      about.textContent = "About " + message.post.course + " · " +
-        formatDate(message.post.date, { weekday: "short", month: "short", day: "numeric" }) + ", " + formatTime(message.post.time);
+      about.textContent = t("About {course} · {when}", { course: message.post.course,
+        when: roundDay(message.post.date) + ", " + teeTime(message.post.time) });
       nodes.push(about);
       lastPost = message.post.id;
     }
     const bubble = document.createElement("div");
     bubble.className = "bubble " + (message.kind === "notice" ? "notice" : message.fromMe ? "mine" : "theirs");
     const body = document.createElement("p");
-    body.textContent = message.body;
+    // Round notices are stored in English; they're shown in the chosen language.
+    body.textContent = message.kind === "notice" ? translateServer(message.body) : message.body;
     const time = document.createElement("time");
     time.dateTime = new Date(message.created).toISOString();
     time.textContent = formatStamp(message.created);
@@ -1553,14 +1580,15 @@ function renderConversations() {
     top.append(name, time);
     const preview = document.createElement("span");
     preview.className = "conversation-preview";
-    preview.textContent = (last.fromMe ? "You: " : "") + last.body;
+    const lastText = last.kind === "notice" ? translateServer(last.body) : last.body;
+    preview.textContent = last.fromMe ? t("You: {text}", { text: lastText }) : lastText;
     text.append(top, preview);
     link.append(avatar, text);
     if (unread) {
       const badge = document.createElement("span");
       badge.className = "nav-badge";
       badge.textContent = unread;
-      badge.setAttribute("aria-label", unread + " unread");
+      badge.setAttribute("aria-label", t("{n} unread", { n: unread }));
       link.append(badge);
     }
     item.append(link);
@@ -1570,7 +1598,7 @@ function renderConversations() {
 }
 
 const hasReplied = (thread) => thread.messages.some((message) => !message.fromMe);
-const oneMessageRule = (name) => "Until " + name + " replies, you can send only one message.";
+const oneMessageRule = (name) => t("Until {name} replies, you can send only one message.", { name });
 
 function renderThread() {
   const data = messagesView.thread;
@@ -1586,7 +1614,7 @@ function renderThread() {
   fillAvatar(get("thread-avatar"), data.golfer.name, data.golfer.avatar);
   get("thread-name").textContent = data.golfer.name;
   get("reply-hint").textContent = oneMessageRule(data.golfer.name);
-  get("reply-wait").textContent = "Message sent. " + oneMessageRule(data.golfer.name);
+  get("reply-wait").textContent = t("Message sent.") + " " + oneMessageRule(data.golfer.name);
   const box = get("thread-messages");
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
   const count = box.querySelectorAll(".bubble").length;
@@ -1650,7 +1678,7 @@ get("reply-form").addEventListener("submit", async (event) => {
     await loadMessages();
     get("reply-body").focus();
   } catch (error) {
-    get("reply-error").textContent = error instanceof ApiError ? error.message : "Could not send. Try again.";
+    get("reply-error").textContent = error instanceof ApiError ? error.message : t("Could not send. Try again.");
     get("reply-error").hidden = false;
   } finally {
     button.disabled = false;
@@ -1674,17 +1702,17 @@ async function openCompose() {
   const { round } = roundView.data;
   get("compose-error").hidden = true;
   get("compose-done").hidden = true;
-  get("compose-title").textContent = "Message " + round.host;
+  get("compose-title").textContent = t("Message {name}", { name: round.host });
   get("compose-about").textContent = "About " + round.course + " · " +
     formatDate(round.date, { weekday: "short", month: "short", day: "numeric" }) + ", " + formatTime(round.time) + " ET";
   get("compose-body").value = "";
-  get("compose-body").placeholder = "Hi " + round.host.split(" ")[0] + ", is there still room in your round?";
+  get("compose-body").placeholder = t("Hi {name}, is there still room in your round?", { name: round.host.split(" ")[0] });
   get("compose-open").href = "#messages/" + round.hostId;
   let thread;
   try {
     thread = await request(API.thread(round.hostId));
   } catch (error) {
-    get("round-error").textContent = error instanceof ApiError ? error.message : "Could not reach the server. Try again.";
+    get("round-error").textContent = error instanceof ApiError ? error.message : t("Could not reach the server. Try again.");
     get("round-error").hidden = false;
     return;
   }
@@ -1695,7 +1723,7 @@ async function openCompose() {
   get("compose-hint").textContent = oneMessageRule(round.host);
   get("compose-hint").hidden = hasReplied(thread);
   if (!thread.canSend) {
-    get("compose-status").textContent = "You messaged " + round.host + ". " + oneMessageRule(round.host);
+    get("compose-status").textContent = t("You messaged {name}.", { name: round.host }) + " " + oneMessageRule(round.host);
     get("compose-done").hidden = false;
   }
   get("round-view").hidden = true;
@@ -1724,12 +1752,12 @@ get("compose-form").addEventListener("submit", async (event) => {
     get("compose-history").hidden = false;
     get("compose-form").hidden = !thread.canSend;
     get("compose-body").value = "";
-    get("compose-status").textContent = thread.canSend ? "Message sent." : "Message sent. " + oneMessageRule(round.host);
+    get("compose-status").textContent = thread.canSend ? t("Message sent.") : t("Message sent.") + " " + oneMessageRule(round.host);
     get("compose-done").hidden = false;
     get("compose-open").focus();
-    notify("Message sent.");
+    notify(t("Message sent."));
   } catch (error) {
-    get("compose-error").textContent = error instanceof ApiError ? error.message : "Could not send. Try again.";
+    get("compose-error").textContent = error instanceof ApiError ? error.message : t("Could not send. Try again.");
     get("compose-error").hidden = false;
   } finally {
     button.disabled = false;
@@ -1743,7 +1771,7 @@ function memberRow(member) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "member";
-  button.setAttribute("aria-label", "View " + member.name + "'s profile");
+  button.setAttribute("aria-label", t("View {name}'s profile", { name: member.name }));
   const avatar = document.createElement("span");
   avatar.className = "host-avatar member-avatar";
   avatar.setAttribute("aria-hidden", "true");
@@ -1751,16 +1779,16 @@ function memberRow(member) {
   const info = document.createElement("span");
   info.className = "member-info";
   const name = document.createElement("strong");
-  name.textContent = member.name + (member.you ? " (you)" : "");
+  name.textContent = (member.you ? t("{name} (you)", { name: member.name }) : member.name);
   const details = document.createElement("span");
   details.className = "muted";
-  details.textContent = member.skill + " · " + member.location;
+  details.textContent = t(member.skill) + " · " + member.location;
   info.append(name, details);
   button.append(avatar, info);
   if (member.host) {
     const tag = document.createElement("span");
     tag.className = "member-role";
-    tag.textContent = "Host";
+    tag.textContent = t("Host");
     button.append(tag);
   }
   button.addEventListener("click", () => openGolfer(member.id));
@@ -1801,10 +1829,10 @@ async function showRoundMap(round) {
 function renderRound() {
   const { round, members } = roundView.data;
   get("round-course").textContent = round.course;
-  get("round-when").textContent = (round.played ? "Played on " : "") + roundDay(round.date) +
-    " · " + formatTime(round.time) + " ET · " + round.holes + " holes";
+  get("round-when").textContent = (round.played ? t("Played on {day}", { day: roundDay(round.date) }) : roundDay(round.date)) +
+    " · " + teeTime(round.time) + " · " + holesLabel(round.holes);
   get("round-note").textContent = round.note;
-  get("round-spots").textContent = round.available ? round.available + (round.available === 1 ? " spot left" : " spots left") : "Full";
+  get("round-spots").textContent = spotsLabel(round.available);
   get("round-members").replaceChildren(...(members ?? []).map(memberRow));
   get("round-members").hidden = !members;
   get("round-members-guest").hidden = Boolean(members);
@@ -1812,18 +1840,18 @@ function renderRound() {
   get("round-spots").hidden = round.played;
   get("round-score").hidden = !round.played;
   if (round.played) {
-    get("round-score-text").textContent = round.score ? "You shot " + round.score.strokes : "How did it go?";
-    get("round-score-button").textContent = round.score ? "Edit score" : "Log score";
+    get("round-score-text").textContent = round.score ? t("You shot {n}", { n: round.score.strokes }) : t("How did it go?");
+    get("round-score-button").textContent = round.score ? t("Edit score") : t("Log score");
     get("round-score-button").className = round.score ? "secondary" : "primary";
   }
   const join = get("round-join");
   join.hidden = Boolean(round.own || round.played);
-  join.textContent = round.joined ? "Leave round" : round.available ? "Join round" : "Round is full";
+  join.textContent = round.joined ? t("Leave round") : round.available ? t("Join round") : t("Round is full");
   join.disabled = Boolean(!round.joined && !round.available);
   get("host-actions").hidden = !round.own || round.played;
   get("cancel-confirm").hidden = true;
   get("round-message").hidden = Boolean(round.own);
-  get("round-message").textContent = "Message " + round.host;
+  get("round-message").textContent = t("Message {name}", { name: round.host });
 }
 
 async function openRound(id) {
@@ -1837,7 +1865,7 @@ async function openRound(id) {
   try {
     roundView.data = await request(API.round(id));
   } catch (error) {
-    notify(error instanceof ApiError ? error.message : "Could not load this round. Try again.");
+    notify(error instanceof ApiError ? error.message : t("Could not load this round. Try again."));
     if (error.status === 404) await refresh();
     return;
   }
@@ -1881,10 +1909,10 @@ editForm.addEventListener("submit", async (event) => {
     const data = Object.fromEntries(new FormData(editForm));
     update(await request(API.round(roundView.id), "PUT",
       { ...data, holes: Number(data.holes), spots: Number(data.spots) }));
-    notify("Round updated.");
+    notify(t("Round updated."));
     await openRound(roundView.id);
   } catch (failure) {
-    error.textContent = failure instanceof ApiError ? failure.message : "Could not reach the server. Try again.";
+    error.textContent = failure instanceof ApiError ? failure.message : t("Could not reach the server. Try again.");
     error.hidden = false;
   } finally {
     button.disabled = false;
@@ -1893,8 +1921,8 @@ editForm.addEventListener("submit", async (event) => {
 get("round-cancel").addEventListener("click", () => {
   const players = (roundView.data.members ?? []).filter((member) => !member.host).length;
   get("cancel-confirm-text").textContent = (players
-    ? "Cancel this round? The " + (players === 1 ? "player" : players + " players") + " who joined will get a message."
-    : "Cancel this round? No one has joined yet.") + " This can't be undone.";
+    ? plural(players, "Cancel this round? The player who joined will get a message.", "Cancel this round? The {n} players who joined will get a message.")
+    : t("Cancel this round? No one has joined yet.")) + " " + t("This can't be undone.");
   get("host-actions").hidden = true;
   get("cancel-confirm").hidden = false;
   get("cancel-no").focus();
@@ -1910,9 +1938,9 @@ get("cancel-yes").addEventListener("click", async () => {
   try {
     update(await request(API.round(roundView.id), "DELETE"));
     get("round-dialog").close();
-    notify("Round canceled.");
+    notify(t("Round canceled."));
   } catch (failure) {
-    get("round-error").textContent = failure instanceof ApiError ? failure.message : "Could not reach the server. Try again.";
+    get("round-error").textContent = failure instanceof ApiError ? failure.message : t("Could not reach the server. Try again.");
     get("round-error").hidden = false;
   } finally {
     button.disabled = false;
@@ -1939,13 +1967,13 @@ async function openGolfer(id) {
     get("golfer-name").textContent = golfer.name;
     get("golfer-rounds").textContent = roundsOnGolfer(golfer.roundsPlayed);
     get("golfer-location").textContent = golfer.location;
-    showTags(get("golfer-tags"), [golfer.skill]);
-    get("golfer-bio").textContent = golfer.bio || "No bio yet.";
+    showTags(get("golfer-tags"), [t(golfer.skill)]);
+    get("golfer-bio").textContent = golfer.bio || t("No bio yet.");
     get("round-view").hidden = true;
     get("golfer-view").hidden = false;
     get("golfer-back").focus();
   } catch (error) {
-    get("round-error").textContent = error instanceof ApiError ? error.message : "Could not load this golfer. Try again.";
+    get("round-error").textContent = error instanceof ApiError ? error.message : t("Could not load this golfer. Try again.");
     get("round-error").hidden = false;
   }
 }
@@ -1970,11 +1998,11 @@ get("round-join").addEventListener("click", async () => {
   button.disabled = true;
   try {
     await save(API.join(round.id), round.joined ? "DELETE" : "PUT", undefined,
-      round.joined ? "You left this round." : "You joined this round.");
+      round.joined ? t("You left this round.") : t("You joined this round."));
     roundView.data = await request(API.round(round.id));
     renderRound();
   } catch (error) {
-    get("round-error").textContent = error instanceof ApiError ? error.message : "Could not reach the server. Try again.";
+    get("round-error").textContent = error instanceof ApiError ? error.message : t("Could not reach the server. Try again.");
     get("round-error").hidden = false;
     await refresh();
   } finally {
@@ -1986,8 +2014,39 @@ const filters = ["hole-filter", "distance-filter"];
 get("distance-filter").addEventListener("change", () => {
   if (get("distance-filter").value) askForLocation();
 });
-get("tee-time").replaceChildren(...TEE_TIMES.map((time) => new Option(formatTime(time), time)));
-get("edit-time").replaceChildren(...TEE_TIMES.map((time) => new Option(formatTime(time), time)));
+// Tee time choices are written in the chosen language; rebuilt (keeping the value) when it changes.
+function fillTeeTimes() {
+  for (const id of ["tee-time", "edit-time"]) {
+    const select = get(id);
+    const value = select.value;
+    select.replaceChildren(...TEE_TIMES.map((time) => new Option(formatTime(time), time)));
+    if (value) select.value = value;
+  }
+}
+fillTeeTimes();
+
+// ---- Language ----
+const languageSelect = get("language-select");
+languageSelect.replaceChildren(...Object.entries(LANGUAGES).map(([code, name]) => new Option(name, code)));
+languageSelect.value = language();
+languageSelect.addEventListener("change", () => {
+  setLanguage(languageSelect.value);
+  // Redraw everything that JavaScript wrote in the old language.
+  fillTeeTimes();
+  setAuthMode(authRegistering);
+  passwordHint();
+  setHomeStatus();
+  const pill = get("map-search");
+  if (!pill.hidden) setMapPill(pill.dataset.state);
+  renderPage();
+  render();
+  if (!get("settings").hidden) void renderLocationSetting();
+  if (get("round-dialog").open && roundView.data) renderRound();
+  // Messages already loaded (the page may be hidden) are redrawn from what's in memory.
+  renderConversations();
+  renderThread();
+  syncPickers();
+});
 document.querySelectorAll("select").forEach(enhanceSelect);
 document.querySelectorAll("input[type=date]").forEach(enhanceDate);
 let postPreset = null;
@@ -2005,7 +2064,7 @@ setupDialog("post", "new-post", (fields) => {
   const pin = data.course.trim() === courseMap.selected ? courseMap.markers.get(courseMap.selected)?.getLngLat() : null;
   await save(API.posts, "POST", {
     ...data, holes: Number(data.holes), spots: Number(data.spots), ...(pin && { lat: pin.lat, lng: pin.lng }),
-  }, "Round posted.");
+  }, t("Round posted."));
   for (const id of filters) get(id).value = "";
   syncPickers();
   renderPosts();

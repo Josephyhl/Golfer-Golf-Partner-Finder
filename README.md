@@ -89,6 +89,15 @@ Done:
 - Brand: the app is called Golfer. The logo is the corner flag (⚑). Your
   profile and other golfers' profiles show "N rounds on Golfer" next to the
   name: rounds hosted or joined whose tee time has passed.
+- Language: Settings has a Language card (also for guests) with English and
+  简体中文. The choice is saved in the browser; the first visit follows the
+  browser's language. `client/i18n.js` holds the Chinese dictionary keyed by
+  the English text: the page's built-in text is swapped in place, text the
+  app writes goes through `t()`, dates and times use the chosen locale (24-hour
+  times in Chinese), and server errors and round notices (stored in English)
+  are translated when shown. User content (names, course names, notes,
+  messages) is not translated. Map control text follows the language when a
+  map is created, so it updates on the next page load.
 - Round details: clicking a round (feed or My rounds) opens a window with the
   course, date and time, a map pin for the course, and Join/Leave. Signed-in
   golfers also see the host and players; clicking one shows their name,

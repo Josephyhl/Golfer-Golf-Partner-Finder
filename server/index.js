@@ -13,6 +13,7 @@ const assets = new Map([
   ["/", ["../client/index.html", "text/html; charset=utf-8"]],
   ["/app.js", ["../client/app.js", "text/javascript; charset=utf-8"]],
   ["/pickers.js", ["../client/pickers.js", "text/javascript; charset=utf-8"]],
+  ["/i18n.js", ["../client/i18n.js", "text/javascript; charset=utf-8"]],
   ["/style.css", ["../client/style.css", "text/css; charset=utf-8"]],
   ["/course.webp", ["../client/course.webp", "image/webp"]],
   ["/shared/contracts.js", ["../shared/contracts.js", "text/javascript; charset=utf-8"]],
