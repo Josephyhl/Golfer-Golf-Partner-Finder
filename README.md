@@ -63,7 +63,10 @@ Done:
   "Post a round here" to start a post with that course filled in. Guests see
   the stored courses too; only signed-in golfers make the server look up new areas.
 - Joining: join and leave a round; capacity is enforced in a transaction.
-  Filter by holes; manual refresh.
+  Filter by holes and by distance from you (within 5, 10, 25 or 50 miles);
+  round cards show how far away each course is. Distances are worked out in
+  the browser; rounds without a known course position only show under "Any
+  distance". Manual refresh.
 - My rounds: a page listing the upcoming rounds you have joined, with Leave
   round on each card.
 - Round details: clicking a round (feed or My rounds) opens a window with the

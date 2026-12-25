@@ -155,11 +155,49 @@ function showTags(container, labels) {
   }));
 }
 
+// Your position, once the browser shares it; rounds can then be filtered and labeled by distance.
+const myLocation = { point: null, denied: false, asking: false };
+
+function milesAway(post) {
+  if (!myLocation.point || post.lat === null || post.lat === undefined) return null;
+  return myLocation.point.distanceTo(new maplibregl.LngLat(post.lng, post.lat)) / 1609.34;
+}
+
+function setMyLocation(lng, lat) {
+  myLocation.point = new maplibregl.LngLat(lng, lat);
+  renderPosts();
+  renderMyRounds();
+}
+
+function askForLocation() {
+  if (myLocation.point || myLocation.asking || !navigator.geolocation) return;
+  myLocation.asking = true;
+  renderPosts();
+  navigator.geolocation.getCurrentPosition(({ coords }) => {
+    myLocation.asking = false;
+    myLocation.denied = false;
+    setMyLocation(coords.longitude, coords.latitude);
+  }, () => {
+    myLocation.asking = false;
+    myLocation.denied = true;
+    renderPosts();
+  }, { timeout: 8000, maximumAge: 10 * 60 * 1000 });
+}
+
 function renderPosts() {
   const holes = get("hole-filter").value;
-  const posts = state.posts.filter((post) => !holes || post.holes === Number(holes));
+  const miles = Number(get("distance-filter").value);
+  // Without your position, the distance filter can't apply, so every round stays listed.
+  const byDistance = Boolean(miles && myLocation.point);
+  const posts = state.posts.filter((post) => (!holes || post.holes === Number(holes)) &&
+    (!byDistance || (milesAway(post) ?? Infinity) <= miles));
 
-  get("result-count").textContent = loading ? "Loading rounds…" : loadError || roundLabel(posts.length) + " found";
+  let count = loading ? "Loading rounds…" : loadError || roundLabel(posts.length) + " found";
+  if (!loading && !loadError && miles && !myLocation.point) {
+    count += myLocation.asking ? " · Finding your location…"
+      : " · Allow location access to filter by distance.";
+  }
+  get("result-count").textContent = count;
   get("posts").replaceChildren(...posts.map((post) => postCard(post, "posts")));
   if (!posts.length && !loading && !loadError) {
     const empty = document.createElement("p");
@@ -187,7 +225,9 @@ function postCard(post, listId) {
   set(".day", formatDate(post.date, {day: "numeric"}));
   set(".course", post.course);
   set(".status", available ? available + (available === 1 ? " spot left" : " spots left") : "Full");
-  set(".post-meta", formatTime(post.time) + " ET");
+  const distance = milesAway(post);
+  set(".post-meta", formatTime(post.time) + " ET" +
+    (distance === null ? "" : " · " + (distance < 10 ? distance.toFixed(1) : Math.round(distance)) + " mi away"));
   set(".post-note", post.note);
   fillAvatar(card.querySelector(".host-avatar"), host, post.hostAvatar);
   set(".host-name", post.own ? "Hosted by you" : "Hosted by " + host);
@@ -768,6 +808,7 @@ function locateOnHomeMap() {
   if (!navigator.geolocation) return;
   navigator.geolocation.getCurrentPosition(({ coords }) => {
     const here = [coords.longitude, coords.latitude];
+    setMyLocation(...here);
     if (!homeMap.you) {
       const dot = document.createElement("div");
       dot.className = "you-dot";
@@ -782,6 +823,7 @@ function locateOnHomeMap() {
     }
   }, () => {
     homeMap.noLocation = true;
+    myLocation.denied = true;
     setHomeStatus();
   }, { timeout: 8000, maximumAge: 10 * 60 * 1000 });
 }
@@ -1473,7 +1515,10 @@ get("round-join").addEventListener("click", async () => {
   }
 });
 
-const filters = ["hole-filter"];
+const filters = ["hole-filter", "distance-filter"];
+get("distance-filter").addEventListener("change", () => {
+  if (get("distance-filter").value) askForLocation();
+});
 get("tee-time").replaceChildren(...TEE_TIMES.map((time) => new Option(formatTime(time), time)));
 document.querySelectorAll("select").forEach(enhanceSelect);
 document.querySelectorAll("input[type=date]").forEach(enhanceDate);
