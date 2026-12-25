@@ -171,7 +171,7 @@ function homeFor(db, user, now) {
   `).all(user ?? 0, user ?? 0, now)
     .map(({ hostId, hostAvatar, ...post }) => ({ ...post, hostAvatar: photoUrl(hostId, "avatar", hostAvatar) }));
   if (!user) return { posts, profile: null, scores: null, played: [] };
-  const profile = golferProfile(db, user);
+  const profile = golferProfile(db, user, now);
   delete profile.id;
   profile.unread = unreadCount(db, user);
   // Your own email, for the Settings page; other golfers never see it.
@@ -179,13 +179,19 @@ function homeFor(db, user, now) {
   return { posts, profile, scores: summarizeScores(roundsOf(db, user)), played: playedRounds(db, user, now) };
 }
 
-function golferProfile(db, id) {
+function golferProfile(db, id, now) {
   const golfer = db.prepare(`
     SELECT id, name, location, skill, bio, bag, ${photoVersion("id", "avatar")} AS avatar, ${photoVersion("id", "cover")} AS cover
     FROM users WHERE id = ?
   `).get(id);
   if (!golfer) return null;
-  return { ...golfer, bag: golfer.bag ? JSON.parse(golfer.bag) : emptyBag(),
+  // Rounds played on Golfer: hosted or joined, tee time passed.
+  const { played } = db.prepare(`
+    SELECT COUNT(*) AS played FROM posts p
+    WHERE (p.user_id = ? OR EXISTS(SELECT 1 FROM memberships WHERE post_id = p.id AND user_id = ?))
+      AND p.date || ' ' || p.time <= ?
+  `).get(id, id, now);
+  return { ...golfer, roundsPlayed: played, bag: golfer.bag ? JSON.parse(golfer.bag) : emptyBag(),
     avatar: photoUrl(id, "avatar", golfer.avatar), cover: photoUrl(id, "cover", golfer.cover) };
 }
 
@@ -358,7 +364,7 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
 
       const golferPath = /^\/api\/golfers\/(\d+)$/.exec(path);
       if (golferPath && req.method === "GET") {
-        const golfer = golferProfile(db, Number(golferPath[1]));
+        const golfer = golferProfile(db, Number(golferPath[1]), now);
         if (!golfer) throw new HttpError(404, "This golfer could not be found.");
         const { recentRounds, averages, total } = summarizeScores(roundsOf(db, golfer.id));
         respond(res, 200, { golfer, scores: { recentRounds, averages, total } });
@@ -484,6 +490,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const port = Number(process.env.PORT ?? 3000);
   const host = process.env.HOST ?? "127.0.0.1";
   createApp({ database: process.env.FAIRWAY_DB ?? dbPath, origin, secure }).listen(port, host, () => {
-    console.log("Fairway Club listening on " + (origin ?? ("http://" + host + ":" + port)));
+    console.log("Golfer listening on " + (origin ?? ("http://" + host + ":" + port)));
   });
 }

@@ -9,6 +9,8 @@ const formatTime = (time) => new Intl.DateTimeFormat("en-US", {
   hour: "numeric", minute: "2-digit", timeZone: "UTC",
 }).format(new Date("2000-01-01T" + time + ":00Z"));
 const roundLabel = (count) => count + " " + (count === 1 ? "round" : "rounds");
+// Rounds played through the app (hosted or joined, tee time passed), shown by a golfer's name.
+const roundsOnGolfer = (count = 0) => roundLabel(count) + " on Golfer";
 const get = (id) => document.getElementById(id);
 
 let state = { profile: null, scores: null, posts: [] };
@@ -423,6 +425,7 @@ function renderProfile() {
   showCover(get("profile-cover"), profile.cover);
   renderPhotoEditor();
   get("profile-name").textContent = profile.name;
+  get("profile-rounds").textContent = roundsOnGolfer(profile.roundsPlayed);
   get("profile-location").textContent = profile.location;
   get("profile-bio").textContent = profile.bio;
   showTags(get("profile-tags"), [profile.skill]);
@@ -477,11 +480,11 @@ function render() {
 }
 
 const pages = [
-  { id: "home", link: "discover-link", title: "Fairway Club · Boston Golf" },
-  { id: "my-rounds", link: "my-rounds-link", hash: "#my-rounds", title: "My rounds · Fairway Club" },
-  { id: "messages", link: "messages-link", hash: "#messages", title: "Messages · Fairway Club" },
-  { id: "profile", link: "profile-link", hash: "#profile", title: "My profile · Fairway Club" },
-  { id: "settings", link: "settings-link", hash: "#settings", title: "Settings · Fairway Club" },
+  { id: "home", link: "discover-link", title: "Golfer · Find golf partners near you" },
+  { id: "my-rounds", link: "my-rounds-link", hash: "#my-rounds", title: "My rounds · Golfer" },
+  { id: "messages", link: "messages-link", hash: "#messages", title: "Messages · Golfer" },
+  { id: "profile", link: "profile-link", hash: "#profile", title: "My profile · Golfer" },
+  { id: "settings", link: "settings-link", hash: "#settings", title: "Settings · Golfer" },
 ];
 
 function renderPage() {
@@ -1934,6 +1937,7 @@ async function openGolfer(id) {
     get("golfer-bag-empty").hidden = clubs > 0;
     get("golfer-games-empty").hidden = scores.recentRounds.length > 0;
     get("golfer-name").textContent = golfer.name;
+    get("golfer-rounds").textContent = roundsOnGolfer(golfer.roundsPlayed);
     get("golfer-location").textContent = golfer.location;
     showTags(get("golfer-tags"), [golfer.skill]);
     get("golfer-bio").textContent = golfer.bio || "No bio yet.";

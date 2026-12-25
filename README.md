@@ -1,4 +1,4 @@
-# Fairway Club
+# Golfer
 
 A Greater Boston golf partner finder. Browse upcoming rounds, post or join a
 round with an account, and keep your own scoring history.
@@ -86,6 +86,9 @@ Done:
   round played in the last 3 days without a score; dismissing it is
   remembered in the browser. New and edited rounds need a tee time that
   hasn't passed.
+- Brand: the app is called Golfer. The logo is the corner flag (⚑). Your
+  profile and other golfers' profiles show "N rounds on Golfer" next to the
+  name: rounds hosted or joined whose tee time has passed.
 - Round details: clicking a round (feed or My rounds) opens a window with the
   course, date and time, a map pin for the course, and Join/Leave. Signed-in
   golfers also see the host and players; clicking one shows their name,

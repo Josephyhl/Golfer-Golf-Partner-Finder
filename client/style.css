@@ -399,3 +399,9 @@ dialog.nav-drawer[open]::backdrop{background:#11271d8c}
 .score-linked .score-detail{display:none}
 .score-linked .form-row{grid-template-columns:1fr}
 @media(max-width:560px){.score-reminder{flex-wrap:wrap}.score-reminder p{flex-basis:calc(100% - 90px)}.played-card .post-bottom{gap:8px}}
+
+/* Name with the "12 rounds on Golfer" count at the right */
+.name-row{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%}
+.name-row :is(h2,h3){min-width:0}
+.rounds-badge{flex:none;white-space:nowrap;font-size:.82rem;font-weight:750;color:#305a38;background:#edf4e8;border-radius:20px;padding:4px 10px}
+.rounds-badge:empty{display:none}

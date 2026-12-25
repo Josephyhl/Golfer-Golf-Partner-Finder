@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Find nearby golf rounds and track your own scores with Fairway Club.">
-<title>Fairway Club · Boston Golf</title>
+<meta name="description" content="Find nearby golf rounds and track your own scores with Golfer.">
+<title>Golfer · Find golf partners near you</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="style.css">
 <script type="module" src="app.js"></script>
 </head>
 <body>
+
 <header class="top"><div class="shell top-inner">
   <div class="header-start">
     <div class="nav-wrap">
@@ -19,7 +20,7 @@
       </button>
       <dialog class="nav-drawer" id="nav-drawer" aria-label="Menu">
         <div class="drawer-head">
-          <a class="brand" href="#home" id="drawer-home"><span class="brand-mark" aria-hidden="true">⚑</span>Fairway Club</a>
+          <a class="brand" href="#home" id="drawer-home"><span class="brand-mark" aria-hidden="true">⚑</span>Golfer</a>
           <button type="button" class="close" id="drawer-close" aria-label="Close menu">×</button>
         </div>
         <nav class="nav-menu" id="nav-menu" aria-label="Main navigation">
@@ -36,7 +37,7 @@
         </div>
       </dialog>
     </div>
-    <a class="brand" href="#home" aria-label="Fairway Club home"><span class="brand-mark" aria-hidden="true">⚑</span><span class="brand-name">Fairway Club</span></a>
+    <a class="brand" href="#home" aria-label="Golfer home"><span class="brand-mark" aria-hidden="true">⚑</span><span class="brand-name">Golfer</span></a>
   </div>
   <div class="header-actions">
     <button type="button" class="primary" id="new-post">+ Post a round</button>
@@ -150,7 +151,7 @@
       <section class="card settings-card" aria-labelledby="settings-session-title">
         <h2 id="settings-session-title">Sign out</h2>
         <div class="settings-row">
-          <div><strong>Sign out of Fairway Club</strong><span class="muted">You can sign back in any time with your email.</span></div>
+          <div><strong>Sign out of Golfer</strong><span class="muted">You can sign back in any time with your email.</span></div>
           <button type="button" class="secondary danger-button" id="settings-sign-out">Sign out</button>
         </div>
       </section>
@@ -204,7 +205,7 @@
           </button></div>
         <button type="button" class="secondary" id="edit-profile">Edit profile</button>
       </div>
-      <h3 id="profile-name"></h3><p class="muted" id="profile-location"></p>
+      <div class="name-row"><h3 id="profile-name"></h3><span class="rounds-badge" id="profile-rounds"></span></div><p class="muted" id="profile-location"></p>
       <p id="profile-bio"></p><div class="tags" id="profile-tags"></div>
     </section>
     <section class="card score-card" hidden>
@@ -233,7 +234,7 @@
     </aside>
     </div>
 </main>
-<footer class="shell">Fairway Club</footer>
+<footer class="shell">Golfer</footer>
 <template id="post-template">
   <article class="card post">
     <div class="date-tile"><span class="month"></span><strong class="day"></strong></div>
@@ -307,7 +308,7 @@
     <div class="golfer-card">
       <div class="cover" id="golfer-cover"></div>
       <span class="avatar golfer-avatar" id="golfer-avatar" aria-hidden="true"></span>
-      <h2 id="golfer-name"></h2>
+      <div class="name-row"><h2 id="golfer-name"></h2><span class="rounds-badge" id="golfer-rounds"></span></div>
       <p class="muted" id="golfer-location"></p>
       <div class="tags" id="golfer-tags"></div>
       <p id="golfer-bio"></p>

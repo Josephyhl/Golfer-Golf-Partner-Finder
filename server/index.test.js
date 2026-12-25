@@ -232,7 +232,7 @@ test("round details show the course location, members to signed-in golfers, and 
   const hostId = seen.members[0].id;
   assert.equal((await call(API.golfer(hostId))).status, 401);
   const profile = (await call(API.golfer(hostId), { cookie: player })).payload.golfer;
-  assert.deepEqual(Object.keys(profile).sort(), ["avatar", "bag", "bio", "cover", "id", "location", "name", "skill"]);
+  assert.deepEqual(Object.keys(profile).sort(), ["avatar", "bag", "bio", "cover", "id", "location", "name", "roundsPlayed", "skill"]);
   assert.equal(profile.name, "Hosty");
   // Your own email is in your home data (for Settings) but never in another golfer's profile.
   assert.equal((await call(API.home, { cookie: player })).payload.profile.email.toLowerCase(), "playa@example.test");
@@ -588,6 +588,9 @@ test("rounds move to Played at their tee time; players log one score per round f
     [["Hoster", true, false], ["Player", false, true]]);
   assert.equal(home.played[0].score, null);
   assert.equal((await call(API.home, { cookie: host })).payload.played[0].own, true);
+  assert.equal(home.profile.roundsPlayed, 1);
+  assert.equal((await call(API.golfer(home.played[0].players[0].id), { cookie: outsider })).payload.golfer.roundsPlayed, 1);
+  assert.equal((await call(API.home, { cookie: outsider })).payload.profile.roundsPlayed, 0);
   assert.deepEqual((await call(API.home, { cookie: outsider })).payload.played, []);
   assert.equal((await call(API.home)).payload.played.length, 0);
 
