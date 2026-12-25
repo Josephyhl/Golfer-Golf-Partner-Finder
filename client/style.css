@@ -341,3 +341,8 @@ dialog.nav-drawer[open]::backdrop{background:#11271d8c}
 .danger-button{color:#a02821}
 .danger-button:hover{background:#fbeceb}
 @media(max-width:480px){.settings-row{flex-direction:column;align-items:stretch}.settings-row>button,.settings-row>a{text-align:center}}
+.settings-intro{margin:0 0 12px;font-size:.88rem}
+.password-form{display:grid;gap:12px;max-width:420px}
+.password-form .password-hint{margin:-4px 0 0;font-size:.84rem}
+.password-form .form-error,.password-done{margin:0}
+.password-done{color:var(--green);font-weight:650}

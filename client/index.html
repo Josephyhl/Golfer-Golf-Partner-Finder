@@ -110,6 +110,20 @@
           <a class="secondary" href="#profile">View profile</a>
         </div>
       </section>
+      <section class="card settings-card" aria-labelledby="settings-password-title">
+        <h2 id="settings-password-title">Password</h2>
+        <p class="muted settings-intro">Changing your password signs you out on your other devices.</p>
+        <form class="password-form" id="password-form" novalidate>
+          <input type="text" name="username" id="password-username" autocomplete="username" hidden>
+          <label>Current password<input type="password" name="current" autocomplete="current-password" required></label>
+          <label>New password<input type="password" name="password" id="new-password" autocomplete="new-password" required></label>
+          <label>Confirm new password<input type="password" name="confirm" autocomplete="new-password" required></label>
+          <p class="muted password-hint" id="password-hint"></p>
+          <p class="form-error" id="password-error" role="alert" hidden></p>
+          <p class="password-done" id="password-done" role="status" hidden>Password changed. Your other devices were signed out.</p>
+          <div><button type="submit" class="primary">Change password</button></div>
+        </form>
+      </section>
       <section class="card settings-card" aria-labelledby="settings-location-title">
         <h2 id="settings-location-title">Location</h2>
         <div class="settings-row">

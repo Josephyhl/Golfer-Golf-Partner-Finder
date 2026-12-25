@@ -1,4 +1,4 @@
-import { BAG, bagCount, dateKey, HOLES, SKILLS, TEE_TIMES } from "../shared/contracts.js";
+import { BAG, bagCount, dateKey, HOLES, PASSWORD_MIN, SKILLS, TEE_TIMES } from "../shared/contracts.js";
 
 export class HttpError extends Error {
   constructor(status, message) {
@@ -44,6 +44,16 @@ export function credentials(data, registering) {
     invalid("password");
   }
   return { email, password, name: registering ? text(data, "name", 45) : undefined };
+}
+
+export function passwordChange(data) {
+  const { current, password } = data;
+  if (typeof current !== "string" || current.length === 0 || current.length > 200) invalid("current password");
+  if (typeof password !== "string" || password.length < PASSWORD_MIN || password.length > 200) {
+    throw new HttpError(400, "Use at least " + PASSWORD_MIN + " characters for the new password.");
+  }
+  if (password === current) throw new HttpError(400, "Choose a new password that's different from your current one.");
+  return { current, password };
 }
 
 export function profileInput(data) {

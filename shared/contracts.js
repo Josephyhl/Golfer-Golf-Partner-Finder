@@ -33,6 +33,9 @@ export function ironRange(clubs) {
   return runs.map((run) => run.length > 2 ? run[0] + "–" + run.at(-1) : run.join(", ")).join(", ");
 }
 
+// New passwords must be at least this long.
+export const PASSWORD_MIN = 8;
+
 export const API = {
   home: "/api/home",
   register: "/api/auth/register",
@@ -48,6 +51,7 @@ export const API = {
   golfer: (id) => "/api/golfers/" + encodeURIComponent(id),
   photo: (kind) => "/api/profile/" + kind,
   bag: "/api/profile/bag",
+  password: "/api/profile/password",
   messages: "/api/messages",
   thread: (id) => "/api/messages/" + encodeURIComponent(id),
 };

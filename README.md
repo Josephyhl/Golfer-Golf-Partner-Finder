@@ -42,7 +42,7 @@ imported into this database.
 
 ## Progress
 
-Last updated: 2026-12-24. Tests: `npm test` passes (7 end-to-end tests).
+Last updated: 2026-12-24. Tests: `npm test` passes (8 end-to-end tests).
 
 Done:
 
@@ -79,8 +79,11 @@ Done:
   account button at the top right; when signed in it opens a Settings menu
   with My profile, Edit profile and Sign out.
 - Settings page: your name, photo and email (only you see the email), Edit
-  profile, whether the browser shares your location (with a button to allow
-  it when the browser hasn't asked yet), and Sign out.
+  profile, Change password, whether the browser shares your location (with a
+  button to allow it when the browser hasn't asked yet), and Sign out.
+- Change password: needs your current password and a new one of at least 8
+  characters (rate-limited like sign-in). It signs out your other devices and
+  gives this one a fresh session.
 - Consistent controls: every dropdown and date field uses the site's own
   styled list and calendar (`client/pickers.js`) instead of the browser's.
 - Profile: edit name, location, skill level and bio; upload a profile photo
@@ -109,7 +112,8 @@ Done:
 Not done yet:
 
 - Edit or delete your own posts and scores.
-- Minimum password length (any non-empty password is accepted today).
+- Minimum password length at sign-up (any non-empty password is accepted when
+  creating an account; changed passwords need at least 8 characters).
 - Password reset and email verification.
 - The unused legacy `style`, `town` and `distance`
   columns in the database.

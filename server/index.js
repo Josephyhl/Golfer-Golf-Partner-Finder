@@ -7,7 +7,7 @@ import { createCourseFinder, createRegionFinder } from "./courses.js";
 import { openDatabase } from "./data.js";
 import { getThread, listConversations, messageInput, sendMessage, setupMessages, unreadCount } from "./messages.js";
 import { deletePhoto, photoUrl, photoVersion, readPhoto, savePhoto, sendPhoto, setupPhotos } from "./photos.js";
-import { bagInput, credentials, HttpError, postInput, profileInput, scoreInput } from "./validation.js";
+import { bagInput, credentials, HttpError, passwordChange, postInput, profileInput, scoreInput } from "./validation.js";
 
 const assets = new Map([
   ["/", ["../client/index.html", "text/html; charset=utf-8"]],
@@ -277,6 +277,18 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
       }
       if (threadPath && req.method === "POST") {
         respond(res, 201, sendMessage(db, user, Number(threadPath[1]), messageInput(await readJson(req))));
+        return;
+      }
+      if (path === API.password && req.method === "PUT") {
+        // Rate-limited like sign-in, since it checks a password.
+        throttle(req.socket.remoteAddress);
+        const { current, password } = passwordChange(await readJson(req));
+        const account = db.prepare("SELECT password FROM users WHERE id = ?").get(user);
+        if (!await verifyPassword(current, account.password)) throw new HttpError(400, "Your current password is incorrect.");
+        db.prepare("UPDATE users SET password = ? WHERE id = ?").run(await encodePassword(password), user);
+        // Sign out every other device; this one gets a fresh session.
+        db.prepare("DELETE FROM sessions WHERE user_id = ?").run(user);
+        respond(res, 200, getHome(db, user), newSession(db, req, user, secure));
         return;
       }
       const ownPhoto = /^\/api\/profile\/(avatar|cover)$/.exec(path);

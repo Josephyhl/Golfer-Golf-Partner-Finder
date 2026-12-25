@@ -1,4 +1,4 @@
-import { API, BAG, bagCount, dateKey, emptyBag, HOLES, ironRange, TEE_TIMES } from "./shared/contracts.js";
+import { API, BAG, bagCount, dateKey, emptyBag, HOLES, ironRange, PASSWORD_MIN, TEE_TIMES } from "./shared/contracts.js";
 import * as maplibregl from "./vendor/maplibre-gl.mjs";
 import { enhanceDate, enhanceSelect, syncPickers } from "./pickers.js";
 
@@ -521,6 +521,37 @@ get("settings-page-edit").addEventListener("click", () => get("edit-profile").cl
 get("settings-signin").addEventListener("click", requireAccount);
 get("settings-locate").addEventListener("click", askForLocation);
 
+get("password-hint").textContent = "Use at least " + PASSWORD_MIN + " characters.";
+get("password-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = get("password-form");
+  const { current, password, confirm } = form.elements;
+  const error = get("password-error");
+  const showError = (message, field) => {
+    error.textContent = message;
+    error.hidden = false;
+    field?.focus();
+  };
+  error.hidden = true;
+  get("password-done").hidden = true;
+  if (!current.value) return showError("Enter your current password.", current);
+  if (password.value.length < PASSWORD_MIN) return showError("Use at least " + PASSWORD_MIN + " characters for the new password.", password);
+  if (password.value !== confirm.value) return showError("The new passwords don't match.", confirm);
+  const button = form.querySelector("[type=submit]");
+  button.disabled = true;
+  try {
+    update(await request(API.password, "PUT", { current: current.value, password: password.value }));
+    form.reset();
+    get("password-done").hidden = false;
+  } catch (failure) {
+    showError(failure instanceof ApiError ? failure.message : "Could not reach the server. Try again.",
+      failure.status === 400 && failure.message.includes("current") ? current : null);
+    if (failure.status === 401) await refresh();
+  } finally {
+    button.disabled = false;
+  }
+});
+
 function renderSettings() {
   const { profile } = state;
   get("guest-settings").hidden = Boolean(profile) || loading;
@@ -529,6 +560,8 @@ function renderSettings() {
   fillAvatar(get("settings-avatar"), profile.name, profile.avatar);
   get("settings-account-name").textContent = profile.name;
   get("settings-email").textContent = profile.email ?? "";
+  // Lets password managers save the new password under the right account.
+  get("password-username").value = profile.email ?? "";
 }
 
 // Shows whether the browser shares your location; only the browser can change that permission.

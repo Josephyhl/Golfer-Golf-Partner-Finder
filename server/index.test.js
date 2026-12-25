@@ -426,3 +426,42 @@ test("regions are looked up once per town, cached, and never fetched for guests"
   assert.equal(await region("?lat=61&lng=10", cookie), null);
   assert.equal(lookups.length, 4);
 });
+
+test("changing your password checks the current one and signs out other devices", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "fairway-"));
+  const server = createApp({ database: join(directory, "test.sqlite") });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    await rm(directory, { recursive: true, force: true });
+  });
+  const base = "http://127.0.0.1:" + server.address().port;
+  async function call(path, { method = "GET", body, cookie } = {}) {
+    const headers = { ...(body && { "Content-Type": "application/json" }), ...(cookie && { Cookie: cookie }) };
+    const response = await fetch(base + path, { method, headers, body: body && JSON.stringify(body) });
+    return { status: response.status, payload: await response.json(), cookie: response.headers.get("Set-Cookie")?.split(";")[0] };
+  }
+  const email = "pw@example.test";
+  const first = "old secret 1";
+  const laptop = (await call(API.register, { method: "POST", body: { name: "Pat", email, password: first } })).cookie;
+  const phone = (await call(API.login, { method: "POST", body: { email, password: first } })).cookie;
+  const change = (body, cookie = laptop) => call(API.password, { method: "PUT", body, cookie });
+
+  assert.equal((await call(API.password, { method: "PUT", body: { current: first, password: "new secret 2" } })).status, 401);
+  const wrong = await change({ current: "nope", password: "new secret 2" });
+  assert.deepEqual([wrong.status, wrong.payload.error], [400, "Your current password is incorrect."]);
+  assert.match((await change({ current: first, password: "short" })).payload.error, /at least 8 characters/);
+  assert.match((await change({ current: first, password: first })).payload.error, /different from your current one/);
+
+  const changed = await change({ current: first, password: "new secret 2" });
+  assert.equal(changed.status, 200);
+  assert.equal(changed.payload.profile.name, "Pat");
+  // This device gets a fresh session; the old sessions, here and on the phone, stop working.
+  assert.ok(changed.cookie && changed.cookie !== laptop);
+  assert.equal((await call(API.home, { cookie: changed.cookie })).payload.profile.name, "Pat");
+  assert.equal((await call(API.home, { cookie: phone })).payload.profile, null);
+  assert.equal((await call(API.home, { cookie: laptop })).payload.profile, null);
+  assert.equal((await call(API.login, { method: "POST", body: { email, password: first } })).status, 401);
+  assert.equal((await call(API.login, { method: "POST", body: { email, password: "new secret 2" } })).status, 200);
+});
