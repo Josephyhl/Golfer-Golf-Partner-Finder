@@ -1087,14 +1087,22 @@ function renderHomePins() {
 }
 
 const MIN_COURSE_ZOOM = 8;
-// Below ALL_PINS_ZOOM only courses with rounds keep their pin; below MIN_COURSE_ZOOM none do.
-const ALL_PINS_ZOOM = 10;
+// Below ALL_PINS_ZOOM (about a metro area) only courses with rounds keep their pin; below
+// NO_PINS_ZOOM none do.
+const ALL_PINS_ZOOM = 8.5;
+const NO_PINS_ZOOM = 7;
 
 function updatePinZoom() {
   const zoom = homeMap.map.getZoom();
   const box = homeMap.map.getContainer();
   box.classList.toggle("pins-busy-only", zoom < ALL_PINS_ZOOM);
-  box.classList.toggle("pins-hidden", zoom < MIN_COURSE_ZOOM);
+  box.classList.toggle("pins-hidden", zoom < NO_PINS_ZOOM);
+}
+
+// Search radius (km) that covers the map's view: center to corner, capped by the server at 60.
+function viewRadius(map) {
+  const corner = map.getBounds().getNorthEast();
+  return Math.min(60, Math.max(5, Math.ceil(map.getCenter().distanceTo(corner) / 1000)));
 }
 
 // The pill at the bottom of the home map: loading, "Search this area", or a hint.
@@ -1121,20 +1129,25 @@ async function loadHomeCourses(force = false) {
     return;
   }
   const center = map.getCenter();
+  const radius = viewRadius(map);
   const signedIn = Boolean(state.profile);
-  if (!force && homeMap.loadedAt && homeMap.loadedAt.distanceTo(center) < 8000 && homeMap.signedIn === signedIn) {
-    if (get("map-search").dataset.state === "zoom") setMapPill(homeMap.pillAfterLoad);
+  // Skip small moves that stay inside the area already searched.
+  if (!force && homeMap.loadedAt && homeMap.signedIn === signedIn &&
+      homeMap.loadedAt.distanceTo(center) / 1000 + radius <= homeMap.loadedRadius + 8) {
+    if (get("map-search").dataset.state === "zoom") setMapPill(homeMap.loading ? "loading" : homeMap.pillAfterLoad);
     return;
   }
   homeMap.loadedAt = center;
+  homeMap.loadedRadius = radius;
   homeMap.signedIn = signedIn;
   const attempt = (homeMap.attempt ?? 0) + 1;
   homeMap.attempt = attempt;
+  homeMap.loading = true;
   setMapPill("loading");
   setHomeStatus("Finding golf courses in this area…");
   let pill = null;
   try {
-    const { courses, missing } = await request(API.courses + "?lat=" + center.lat.toFixed(4) + "&lng=" + center.lng.toFixed(4));
+    const { courses, missing } = await request(API.courses + "?lat=" + center.lat.toFixed(4) + "&lng=" + center.lng.toFixed(4) + "&radius=" + radius);
     if (attempt !== homeMap.attempt) return;
     for (const course of courses) homeMap.courses.set(courseKey(course.name), course);
     renderHomePins();
@@ -1150,8 +1163,10 @@ async function loadHomeCourses(force = false) {
     pill = "retry";
     setHomeStatus("Courses here didn't load. The course database is busy; tap Search this area to try again.");
   }
+  homeMap.loading = false;
   homeMap.pillAfterLoad = pill;
-  setMapPill(pill);
+  // Zoomed out meanwhile: keep the zoom hint; it switches to this result when you zoom back in.
+  if (homeMap.map.getZoom() >= MIN_COURSE_ZOOM) setMapPill(pill);
 }
 
 get("map-search").addEventListener("click", () => {

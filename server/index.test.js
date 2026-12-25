@@ -174,6 +174,10 @@ test("guests see stored courses only; signed-in golfers fetch new areas once, so
   assert.equal(lookups.length, fetched);
   // Once stored, guests see the area too.
   assert.equal((await (await fetch(base + query)).json()).courses.length, 2);
+  // A wider radius covers every cell in the box (capped at 60 km) in one more query.
+  assert.equal((await (await get(query + "&radius=500")).json()).missing, 0);
+  assert.equal(lookups.length, fetched + 1);
+  assert.deepEqual(lookups.at(-1), { south: 39.5, west: -101, north: 41, east: -99 });
   assert.equal((await get(API.courses + "?lat=40.1&lng=-119.8")).status, 502);
 });
 

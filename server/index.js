@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { API, emptyBag, HOLES, scoreSummary, teeStamp } from "../shared/contracts.js";
 import { clearSession, encodePassword, newSession, sessionUser, verifyPassword } from "./auth.js";
-import { createCourseFinder, createRegionFinder } from "./courses.js";
+import { createCourseFinder, createRegionFinder, MAX_RADIUS_KM } from "./courses.js";
 import { openDatabase } from "./data.js";
 import { getThread, listConversations, messageInput, sendMessage, sendNotice, setupMessages, unreadCount } from "./messages.js";
 import { deletePhoto, photoUrl, photoVersion, readPhoto, savePhoto, sendPhoto, setupPhotos } from "./photos.js";
@@ -347,7 +347,9 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
           throw new HttpError(400, "Check the map location.");
         }
         const download = Boolean(user);
-        respond(res, 200, path === API.courses ? await findCourses(lat, lng, { download })
+        // Optional search radius in km (the home map's view); out-of-range values are clamped.
+        const radius = Math.min(Math.max(Number(url.searchParams.get("radius")) || 25, 5), MAX_RADIUS_KM);
+        respond(res, 200, path === API.courses ? await findCourses(lat, lng, { download, radius })
           : { region: await findRegion(lat, lng, { download }) });
         return;
       }

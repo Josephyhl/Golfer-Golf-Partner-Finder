@@ -10,7 +10,9 @@ const overpassUrls = [
 ];
 const backupAfterMs = 8000;
 export const CELL = 0.5;
+// Default search radius; the home map asks for one that covers its view, up to MAX_RADIUS_KM.
 const radiusKm = 25;
+export const MAX_RADIUS_KM = 60;
 const refreshMs = 30 * 24 * 60 * 60 * 1000;
 const seed = JSON.parse(readFileSync(new URL("./courses-seed.json", import.meta.url), "utf8"));
 
@@ -171,12 +173,13 @@ export function createCourseFinder(db, source = overpassCourses) {
 
   // Returns the courses near a point and how many map cells there have no stored data yet.
   // With download false (guests), only stored cells are used and nothing is fetched.
-  return async function findCourses(lat, lng, { download = true } = {}) {
-    const dLat = radiusKm / 111;
-    const dLng = radiusKm / (111 * Math.max(Math.cos(lat * Math.PI / 180), 0.05));
+  return async function findCourses(lat, lng, { download = true, radius = radiusKm } = {}) {
+    const dLat = radius / 111;
+    const dLng = radius / (111 * Math.max(Math.cos(lat * Math.PI / 180), 0.05));
+    // Every cell the search box touches.
     const cells = new Set();
-    for (const y of [lat - dLat, lat + dLat]) {
-      for (const x of [lng - dLng, lng + dLng]) cells.add(cellKey(y, x));
+    for (let y = Math.floor((lat - dLat) / CELL) * CELL; y < lat + dLat; y += CELL) {
+      for (let x = Math.floor((lng - dLng) / CELL) * CELL; x < lng + dLng; x += CELL) cells.add(cellKey(y + CELL / 2, x + CELL / 2));
     }
     const fetchedAt = (cell) => db.prepare("SELECT fetched FROM course_cells WHERE cell = ?").get(cell)?.fetched;
     if (download) {
@@ -194,10 +197,10 @@ export function createCourseFinder(db, source = overpassCourses) {
     const courses = db.prepare("SELECT name, lat, lng FROM courses WHERE lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?")
       .all(lat - dLat, lat + dLat, lng - dLng, lng + dLng)
       .map((course) => ({ ...course, km: Math.round(distanceKm(center, course) * 10) / 10 }))
-      .filter((course) => course.km <= radiusKm)
+      .filter((course) => course.km <= radius)
       .sort((a, b) => a.km - b.km)
       .filter((course) => !seen.has(course.name.toLowerCase()) && seen.add(course.name.toLowerCase()))
-      .slice(0, 150);
+      .slice(0, 400);
     return { courses, missing };
   };
 }

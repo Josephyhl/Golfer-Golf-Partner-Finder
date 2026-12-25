@@ -58,8 +58,9 @@ Done:
   golf course. The label above the title shows your town and state (e.g.
   "CAMBRIDGE, MA"): the town comes from the map's own place names in the
   browser, and only that town's public map point goes to the server, which looks
-  up its state once through Overpass and stores it. Courses with rounds posted get a dark pin with a count. Zoomed out below level 10 only the dark pins
-  stay, and below level 8 all pins hide so the map doesn't fill up. Tapping a
+  up its state once through Overpass and stores it. Courses with rounds posted get a dark pin with a count. Every pin shows down to zoom 8.5 (about the
+  whole San Francisco Bay Area or Greater Boston); below that only the dark pins
+  stay, and below zoom 7 all pins hide so the map doesn't fill up. Tapping a
   course opens a window listing its upcoming rounds (tap one for details), or
   "Post a round here" to start a post with that course filled in. Guests see
   the stored courses too; only signed-in golfers make the server look up new areas.
@@ -146,7 +147,8 @@ fetches a cell the first time someone looks there, stores it in SQLite and
 refreshes it monthly; only the cell's bounds are sent out, never the golfer's
 position. Greater Boston is bundled in `server/courses-seed.json` (© OpenStreetMap
 contributors, ODbL), so it works even when Overpass is down, which is common.
-When the map stops moving, all the new cells in view are fetched in one Overpass
+The home map asks for a radius that covers its whole view (center to corner,
+5–60 km; other lookups use 25 km). When the map stops moving, all the new cells in that area are fetched in one Overpass
 query. If a server is slow (8 s) or fails, the next one is tried in parallel and
 the first answer wins. The response says how many cells are still missing, and
 the home map shows a pill at the bottom: "Finding golf courses…" while loading,
