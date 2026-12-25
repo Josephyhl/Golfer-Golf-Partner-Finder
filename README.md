@@ -58,7 +58,8 @@ Done:
   golf course. The label above the title shows your town and state (e.g.
   "CAMBRIDGE, MA"): the town comes from the map's own place names in the
   browser, and only that town's public map point goes to the server, which looks
-  up its state once through Overpass and stores it. Courses with rounds posted get a dark pin with a count. Tapping a
+  up its state once through Overpass and stores it. Courses with rounds posted get a dark pin with a count. Zoomed out below level 10 only the dark pins
+  stay, and below level 8 all pins hide so the map doesn't fill up. Tapping a
   course opens a window listing its upcoming rounds (tap one for details), or
   "Post a round here" to start a post with that course filled in. Guests see
   the stored courses too; only signed-in golfers make the server look up new areas.

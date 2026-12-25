@@ -371,3 +371,6 @@ dialog.nav-drawer[open]::backdrop{background:#11271d8c}
 .map-pill.loading::before{content:"";width:14px;height:14px;border-radius:50%;border:2px solid #cfdccf;border-top-color:var(--green);animation:spin .8s linear infinite}
 @keyframes spin{to{rotate:360deg}}
 @media(prefers-reduced-motion:reduce){.map-pill.loading::before{animation:none}}
+
+/* Home map: thin out pins as you zoom out (see updatePinZoom). */
+.pins-busy-only .course-pin:not(.has-rounds):not(.selected),.pins-hidden .course-pin{display:none}

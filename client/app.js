@@ -935,6 +935,15 @@ function renderHomePins() {
 }
 
 const MIN_COURSE_ZOOM = 8;
+// Below ALL_PINS_ZOOM only courses with rounds keep their pin; below MIN_COURSE_ZOOM none do.
+const ALL_PINS_ZOOM = 10;
+
+function updatePinZoom() {
+  const zoom = homeMap.map.getZoom();
+  const box = homeMap.map.getContainer();
+  box.classList.toggle("pins-busy-only", zoom < ALL_PINS_ZOOM);
+  box.classList.toggle("pins-hidden", zoom < MIN_COURSE_ZOOM);
+}
 
 // The pill at the bottom of the home map: loading, "Search this area", or a hint.
 function setMapPill(state) {
@@ -1053,6 +1062,8 @@ async function createHomeMap() {
   // Cooperative gestures keep page scrolling working: Ctrl/⌘ + scroll or two fingers move the map.
   homeMap.map = await newMap("home-map", BOSTON, 10.5, { cooperativeGestures: true });
   homeMap.map.on("moveend", () => void loadHomeCourses());
+  homeMap.map.on("zoom", updatePinZoom);
+  updatePinZoom();
   renderHomePins();
   void loadHomeCourses();
   locateOnHomeMap();
