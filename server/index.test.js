@@ -316,3 +316,64 @@ test("golfers save a bag of up to 14 clubs, shown on their golfer profile", asyn
   const profile = await (await fetch(base + API.golfer(id), { headers: { Cookie: viewer } })).json();
   assert.deepEqual(profile.golfer.bag, saved.profile.bag);
 });
+
+test("messages: one message until the other golfer replies, unread counts and conversations", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "fairway-"));
+  const server = createApp({ database: join(directory, "test.sqlite"), courseSource: async () => [] });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    await rm(directory, { recursive: true, force: true });
+  });
+  const base = "http://127.0.0.1:" + server.address().port;
+  async function call(path, { method = "GET", body, cookie } = {}) {
+    const headers = {};
+    if (body) headers["Content-Type"] = "application/json";
+    if (cookie) headers.Cookie = cookie;
+    const response = await fetch(base + path, { method, headers, body: body && JSON.stringify(body) });
+    return { status: response.status, payload: await response.json(), cookie: response.headers.get("Set-Cookie")?.split(";")[0] };
+  }
+  const register = async (name) =>
+    (await call(API.register, { method: "POST", body: { name, email: name + "@example.test", password: "1" } })).cookie;
+  const host = await register("Host");
+  const guest = await register("Guest");
+  const other = await register("Other");
+  const post = (await call(API.posts, { method: "POST", cookie: host,
+    body: { course: "Fresh Pond", date: dateKey(), time: "10:00", holes: 9, spots: 2, note: "" } })).payload.posts[0];
+  const { hostId } = (await call(API.round(post.id))).payload.round;
+
+  assert.equal((await call(API.thread(hostId), { method: "POST", body: { body: "hi" } })).status, 401);
+  assert.equal((await call(API.thread(hostId), { method: "POST", cookie: host, body: { body: "me" } })).status, 400);
+  assert.equal((await call(API.thread(hostId), { method: "POST", cookie: guest, body: { body: "  " } })).status, 400);
+  assert.equal((await call(API.thread(9999), { method: "POST", cookie: guest, body: { body: "hi" } })).status, 404);
+
+  const first = await call(API.thread(hostId), { method: "POST", cookie: guest, body: { body: "Room for one more?", postId: post.id } });
+  assert.equal(first.status, 201);
+  assert.equal(first.payload.canSend, false);
+  assert.deepEqual(first.payload.messages.map(({ body, fromMe }) => [body, fromMe]), [["Room for one more?", true]]);
+  assert.equal(first.payload.messages[0].post.course, "Fresh Pond");
+  const blocked = await call(API.thread(hostId), { method: "POST", cookie: guest, body: { body: "Hello??" } });
+  assert.equal(blocked.status, 409);
+  assert.match(blocked.payload.error, /Until Host replies, you can send only one message/);
+
+  assert.equal((await call(API.home, { cookie: host })).payload.profile.unread, 1);
+  const inbox = (await call(API.messages, { cookie: host })).payload;
+  assert.equal(inbox.unread, 1);
+  assert.equal(inbox.conversations[0].golfer.name, "Guest");
+  assert.equal(inbox.conversations[0].canSend, true);
+  const guestId = inbox.conversations[0].golfer.id;
+  const read = (await call(API.thread(guestId), { cookie: host })).payload;
+  assert.equal(read.messages[0].fromMe, false);
+  assert.equal(read.unread, 0);
+  assert.equal((await call(API.thread(guestId), { method: "POST", cookie: host, body: { body: "Yes, join!" } })).status, 201);
+
+  const opened = (await call(API.thread(hostId), { cookie: guest })).payload;
+  assert.equal(opened.canSend, true);
+  assert.equal((await call(API.thread(hostId), { method: "POST", cookie: guest, body: { body: "Great" } })).status, 201);
+  assert.equal((await call(API.thread(hostId), { method: "POST", cookie: guest, body: { body: "See you" } })).status, 201);
+  const thread = (await call(API.thread(guestId), { cookie: host })).payload;
+  assert.deepEqual(thread.messages.map(({ body }) => body), ["Room for one more?", "Yes, join!", "Great", "See you"]);
+  assert.equal((await call(API.messages, { cookie: other })).payload.conversations.length, 0);
+  assert.equal((await call(API.thread(guestId), { cookie: other })).payload.messages.length, 0);
+});

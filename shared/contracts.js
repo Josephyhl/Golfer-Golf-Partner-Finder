@@ -47,6 +47,8 @@ export const API = {
   golfer: (id) => "/api/golfers/" + encodeURIComponent(id),
   photo: (kind) => "/api/profile/" + kind,
   bag: "/api/profile/bag",
+  messages: "/api/messages",
+  thread: (id) => "/api/messages/" + encodeURIComponent(id),
 };
 
 const easternDate = new Intl.DateTimeFormat("en-US", {

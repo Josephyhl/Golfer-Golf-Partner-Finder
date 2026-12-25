@@ -275,19 +275,24 @@ function renderProfile() {
 }
 
 function render() {
+  setUnread(state.profile?.unread ?? 0);
   renderPosts();
   renderMyRounds();
   renderProfile();
+  // The Messages page depends on who is signed in, so refresh it when that data changes.
+  if (!get("messages").hidden) void showMessages();
 }
 
 const pages = [
   { id: "home", link: "discover-link", title: "Fairway Club · Boston Golf" },
   { id: "my-rounds", link: "my-rounds-link", hash: "#my-rounds", title: "My rounds · Fairway Club" },
+  { id: "messages", link: "messages-link", hash: "#messages", title: "Messages · Fairway Club" },
   { id: "profile", link: "profile-link", hash: "#profile", title: "My profile · Fairway Club" },
 ];
 
 function renderPage() {
-  const current = pages.find((page) => page.hash === location.hash) ?? pages[0];
+  const current = pages.find((page) => page.hash &&
+    (location.hash === page.hash || location.hash.startsWith(page.hash + "/"))) ?? pages[0];
   const pageChanged = get(current.id).hidden;
   for (const page of pages) {
     get(page.id).hidden = page !== current;
@@ -295,6 +300,7 @@ function renderPage() {
     else get(page.link).removeAttribute("aria-current");
   }
   document.title = current.title;
+  if (current.id === "messages") void showMessages();
 
   if (pageChanged) {
     if (location.hash === "#rounds") {
@@ -373,6 +379,7 @@ wireForm(get("auth-dialog"), authForm, (data) => save(
 get("auth-mode").addEventListener("click", () => setAuthMode(!authRegistering));
 get("profile-signin").addEventListener("click", requireAccount);
 get("my-rounds-signin").addEventListener("click", requireAccount);
+get("messages-signin").addEventListener("click", requireAccount);
 function closeNavMenu(returnFocus = false) {
   get("nav-menu").hidden = true;
   get("menu-button").setAttribute("aria-expanded", "false");
@@ -799,6 +806,264 @@ document.querySelectorAll("#bag-form .add-club").forEach((button) => button.addE
 get("bag-form").addEventListener("input", updateBagTotal);
 get("bag-form").addEventListener("change", updateBagTotal);
 
+// ---- Messages ----
+const messagesView = { thread: null, conversations: [], timer: null };
+
+function formatStamp(ms) {
+  const date = new Date(ms);
+  const sameDay = date.toDateString() === new Date().toDateString();
+  return new Intl.DateTimeFormat("en-US", sameDay ? { hour: "numeric", minute: "2-digit" }
+    : { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(date);
+}
+
+function setUnread(count) {
+  if (state.profile) state.profile.unread = count;
+  for (const id of ["menu-unread", "nav-unread"]) {
+    get(id).hidden = !count;
+    get(id).textContent = count > 9 ? "9+" : String(count);
+  }
+  get("menu-button").setAttribute("aria-label", count ? "Menu, " + count + " unread messages" : "Menu");
+}
+
+const threadId = () => Number(/^#messages\/(\d+)$/.exec(location.hash)?.[1]) || null;
+
+function messageBubbles(container, messages) {
+  let lastPost = null;
+  container.replaceChildren(...messages.flatMap((message) => {
+    const nodes = [];
+    if (message.post && message.post.id !== lastPost) {
+      const about = document.createElement(message.post.upcoming ? "button" : "p");
+      about.className = "message-about";
+      if (message.post.upcoming) {
+        about.type = "button";
+        about.addEventListener("click", () => openRound(message.post.id));
+      }
+      about.textContent = "About " + message.post.course + " · " +
+        formatDate(message.post.date, { weekday: "short", month: "short", day: "numeric" }) + ", " + formatTime(message.post.time);
+      nodes.push(about);
+      lastPost = message.post.id;
+    }
+    const bubble = document.createElement("div");
+    bubble.className = "bubble " + (message.fromMe ? "mine" : "theirs");
+    const body = document.createElement("p");
+    body.textContent = message.body;
+    const time = document.createElement("time");
+    time.dateTime = new Date(message.created).toISOString();
+    time.textContent = formatStamp(message.created);
+    bubble.append(body, time);
+    nodes.push(bubble);
+    return nodes;
+  }));
+}
+
+function renderConversations() {
+  const list = get("conversations");
+  const active = threadId();
+  list.replaceChildren(...messagesView.conversations.map(({ golfer, last, unread }) => {
+    const item = document.createElement("li");
+    const link = document.createElement("a");
+    link.href = "#messages/" + golfer.id;
+    link.className = "conversation" + (golfer.id === active ? " active" : "") + (unread ? " unread" : "");
+    if (golfer.id === active) link.setAttribute("aria-current", "true");
+    const avatar = document.createElement("span");
+    avatar.className = "host-avatar member-avatar";
+    avatar.setAttribute("aria-hidden", "true");
+    fillAvatar(avatar, golfer.name, golfer.avatar);
+    const text = document.createElement("span");
+    text.className = "conversation-text";
+    const top = document.createElement("span");
+    top.className = "conversation-top";
+    const name = document.createElement("strong");
+    name.textContent = golfer.name;
+    const time = document.createElement("span");
+    time.className = "muted";
+    time.textContent = formatStamp(last.created);
+    top.append(name, time);
+    const preview = document.createElement("span");
+    preview.className = "conversation-preview";
+    preview.textContent = (last.fromMe ? "You: " : "") + last.body;
+    text.append(top, preview);
+    link.append(avatar, text);
+    if (unread) {
+      const badge = document.createElement("span");
+      badge.className = "nav-badge";
+      badge.textContent = unread;
+      badge.setAttribute("aria-label", unread + " unread");
+      link.append(badge);
+    }
+    item.append(link);
+    return item;
+  }));
+  get("conversations-empty").hidden = messagesView.conversations.length > 0;
+}
+
+const hasReplied = (thread) => thread.messages.some((message) => !message.fromMe);
+const oneMessageRule = (name) => "Until " + name + " replies, you can send only one message.";
+
+function renderThread() {
+  const data = messagesView.thread;
+  const open = Boolean(data);
+  get("messages-layout").classList.toggle("thread-open", open);
+  get("thread-placeholder").hidden = open;
+  for (const id of ["thread-head", "thread-messages"]) get(id).hidden = !open;
+  get("reply-form").hidden = !open || !data.canSend;
+  get("reply-wait").hidden = !open || data.canSend;
+  // Before the other golfer has ever replied, remind the sender of the one-message rule.
+  get("reply-hint").hidden = !open || !data.canSend || hasReplied(data);
+  if (!open) return;
+  fillAvatar(get("thread-avatar"), data.golfer.name, data.golfer.avatar);
+  get("thread-name").textContent = data.golfer.name;
+  get("reply-hint").textContent = oneMessageRule(data.golfer.name);
+  get("reply-wait").textContent = "Message sent. " + oneMessageRule(data.golfer.name);
+  const box = get("thread-messages");
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  const count = box.querySelectorAll(".bubble").length;
+  messageBubbles(box, data.messages);
+  if (atBottom || count !== data.messages.length) box.scrollTop = box.scrollHeight;
+}
+
+async function loadMessages() {
+  if (!state.profile) return;
+  try {
+    const list = await request(API.messages);
+    messagesView.conversations = list.conversations;
+    setUnread(list.unread);
+    const id = threadId();
+    if (id && !get("messages").hidden) {
+      messagesView.thread = await request(API.thread(id));
+      setUnread(messagesView.thread.unread);
+      // Opening a thread marks it read, so refresh the list's badges.
+      const entry = messagesView.conversations.find(({ golfer }) => golfer.id === id);
+      if (entry) entry.unread = 0;
+    } else {
+      messagesView.thread = null;
+    }
+  } catch (error) {
+    if (error.status === 404 || error.status === 400) {
+      messagesView.thread = null;
+      notify(error.message);
+    }
+  }
+  if (!get("messages").hidden) {
+    renderConversations();
+    renderThread();
+  }
+}
+
+async function showMessages() {
+  const signedIn = Boolean(state.profile);
+  get("guest-messages").hidden = signedIn || loading;
+  get("messages-layout").hidden = !signedIn;
+  if (!signedIn) {
+    messagesView.thread = null;
+    messagesView.conversations = [];
+    return;
+  }
+  if (messagesView.thread && messagesView.thread.golfer.id !== threadId()) messagesView.thread = null;
+  renderThread();
+  await loadMessages();
+}
+
+get("reply-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const body = get("reply-body").value.trim();
+  if (!body || !messagesView.thread) return;
+  const button = get("reply-form").querySelector("button");
+  button.disabled = true;
+  get("reply-error").hidden = true;
+  try {
+    messagesView.thread = await request(API.thread(messagesView.thread.golfer.id), "POST", { body });
+    get("reply-body").value = "";
+    renderThread();
+    await loadMessages();
+    get("reply-body").focus();
+  } catch (error) {
+    get("reply-error").textContent = error instanceof ApiError ? error.message : "Could not send. Try again.";
+    get("reply-error").hidden = false;
+  } finally {
+    button.disabled = false;
+  }
+});
+get("reply-body").addEventListener("keydown", (event) => {
+  // Enter sends; Shift+Enter starts a new line.
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    get("reply-form").requestSubmit();
+  }
+});
+// Check for new messages every 20 seconds while signed in.
+setInterval(() => {
+  if (state.profile && document.visibilityState === "visible") void loadMessages();
+}, 20_000);
+
+// ---- Message the host from a round ----
+async function openCompose() {
+  if (!requireAccount()) return;
+  const { round } = roundView.data;
+  get("compose-error").hidden = true;
+  get("compose-done").hidden = true;
+  get("compose-title").textContent = "Message " + round.host;
+  get("compose-about").textContent = "About " + round.course + " · " +
+    formatDate(round.date, { weekday: "short", month: "short", day: "numeric" }) + ", " + formatTime(round.time) + " ET";
+  get("compose-body").value = "";
+  get("compose-body").placeholder = "Hi " + round.host.split(" ")[0] + ", is there still room in your round?";
+  get("compose-open").href = "#messages/" + round.hostId;
+  let thread;
+  try {
+    thread = await request(API.thread(round.hostId));
+  } catch (error) {
+    get("round-error").textContent = error instanceof ApiError ? error.message : "Could not reach the server. Try again.";
+    get("round-error").hidden = false;
+    return;
+  }
+  fillAvatar(get("compose-avatar"), thread.golfer.name, thread.golfer.avatar);
+  messageBubbles(get("compose-history"), thread.messages.slice(-3));
+  get("compose-history").hidden = thread.messages.length === 0;
+  get("compose-form").hidden = !thread.canSend;
+  get("compose-hint").textContent = oneMessageRule(round.host);
+  get("compose-hint").hidden = hasReplied(thread);
+  if (!thread.canSend) {
+    get("compose-status").textContent = "You messaged " + round.host + ". " + oneMessageRule(round.host);
+    get("compose-done").hidden = false;
+  }
+  get("round-view").hidden = true;
+  get("compose-view").hidden = false;
+  (thread.canSend ? get("compose-body") : get("compose-open")).focus();
+}
+
+get("round-message").addEventListener("click", openCompose);
+get("compose-back").addEventListener("click", () => {
+  get("compose-view").hidden = true;
+  get("round-view").hidden = false;
+  get("round-message").focus();
+});
+get("compose-open").addEventListener("click", () => get("round-dialog").close());
+get("compose-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const { round } = roundView.data;
+  const body = get("compose-body").value.trim();
+  if (!body) return;
+  const button = get("compose-form").querySelector("button");
+  button.disabled = true;
+  get("compose-error").hidden = true;
+  try {
+    const thread = await request(API.thread(round.hostId), "POST", { body, postId: round.id });
+    messageBubbles(get("compose-history"), thread.messages.slice(-3));
+    get("compose-history").hidden = false;
+    get("compose-form").hidden = !thread.canSend;
+    get("compose-body").value = "";
+    get("compose-status").textContent = thread.canSend ? "Message sent." : "Message sent. " + oneMessageRule(round.host);
+    get("compose-done").hidden = false;
+    get("compose-open").focus();
+    notify("Message sent.");
+  } catch (error) {
+    get("compose-error").textContent = error instanceof ApiError ? error.message : "Could not send. Try again.";
+    get("compose-error").hidden = false;
+  } finally {
+    button.disabled = false;
+  }
+});
+
 const roundView = { id: null, map: null, marker: null, data: null };
 
 function memberRow(member) {
@@ -874,6 +1139,8 @@ function renderRound() {
   const join = get("round-join");
   join.textContent = round.own ? "You're hosting this round" : round.joined ? "Leave round" : round.available ? "Join round" : "Round is full";
   join.disabled = Boolean(round.own || (!round.joined && !round.available));
+  get("round-message").hidden = Boolean(round.own);
+  get("round-message").textContent = "Message " + round.host;
 }
 
 async function openRound(id) {
@@ -881,6 +1148,7 @@ async function openRound(id) {
   roundView.id = id;
   get("round-error").hidden = true;
   get("golfer-view").hidden = true;
+  get("compose-view").hidden = true;
   get("round-view").hidden = false;
   try {
     roundView.data = await request(API.round(id));

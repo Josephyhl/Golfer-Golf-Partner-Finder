@@ -42,7 +42,7 @@ imported into this database.
 
 ## Progress
 
-Last updated: 2026-12-24. Tests: `npm test` passes (1 end-to-end test).
+Last updated: 2026-12-24. Tests: `npm test` passes (6 end-to-end tests).
 
 Done:
 
@@ -62,7 +62,7 @@ Done:
   golfers also see the host and players; clicking one shows their name,
   location, skill and bio. The course position is saved when the host picks a
   map pin, or looked up by course name for typed names.
-- Header: menu button at the top left (Discover, My rounds, My profile) and a round
+- Header: menu button at the top left (Discover, My rounds, Messages, My profile) and a round
   account button at the top right; when signed in it opens a Settings menu
   with My profile, Edit profile and Sign out.
 - Consistent controls: every dropdown and date field uses the site's own
@@ -80,6 +80,11 @@ Done:
 - Demo data: `npm run seed:demo` fills accounts whose email ends in
   `@example.test` with sample bios, photos (`server/demo/`), bags and game records.
   Other accounts are never changed.
+- Messages: from a round's window, a signed-in golfer can message the host
+  privately (the message notes which round it is about). Until the other
+  golfer replies, you can send only one message; after a reply you can chat
+  freely. The Messages page lists conversations with unread counts, and a red
+  badge on the menu shows unread messages (checked every 20 seconds).
 - Scores: log a round; recent five games, 9-hole and 18-hole averages, and the
   five most-played courses with best score.
 - Security basics: same-origin check on API writes, CSP, JSON size limit,

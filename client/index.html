@@ -15,10 +15,12 @@
     <div class="nav-wrap">
       <button type="button" class="menu-button" id="menu-button" aria-label="Menu" aria-haspopup="true" aria-expanded="false" aria-controls="nav-menu">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <span class="menu-badge" id="menu-unread" hidden></span>
       </button>
       <nav class="nav-menu" id="nav-menu" aria-label="Main navigation" hidden>
         <a id="discover-link" href="#rounds" aria-current="page">Discover</a>
         <a id="my-rounds-link" href="#my-rounds">My rounds</a>
+        <a id="messages-link" href="#messages">Messages <span class="nav-badge" id="nav-unread" hidden></span></a>
         <a id="profile-link" href="#profile">My profile</a>
       </nav>
     </div>
@@ -69,6 +71,35 @@
       <p>You haven't joined any upcoming rounds yet.</p>
       <a class="primary" href="#rounds">Find a round</a>
     </section>
+</main>
+<main class="shell" id="messages" aria-labelledby="messages-title" hidden>
+    <div class="section-head"><div><h1 id="messages-title">Messages</h1><p>Chat with golfers about rounds.</p></div></div>
+    <section class="card" id="guest-messages" hidden>
+      <p>Sign in to see your messages.</p>
+      <button type="button" class="primary" id="messages-signin">Sign in</button>
+    </section>
+    <div class="messages-layout" id="messages-layout" hidden>
+      <section class="card conversation-list" aria-label="Conversations">
+        <ul id="conversations"></ul>
+        <p class="muted" id="conversations-empty" hidden>No messages yet. Open a round and message its host to start a conversation.</p>
+      </section>
+      <section class="card thread" id="thread" aria-live="polite">
+        <p class="muted thread-placeholder" id="thread-placeholder">Choose a conversation.</p>
+        <div class="thread-head" id="thread-head" hidden>
+          <a class="text-button thread-back" href="#messages" aria-label="Back to conversations">‹</a>
+          <span class="host-avatar thread-avatar" id="thread-avatar" aria-hidden="true"></span>
+          <strong id="thread-name"></strong>
+        </div>
+        <div class="thread-messages" id="thread-messages" hidden></div>
+        <form class="reply-form" id="reply-form" hidden>
+          <textarea id="reply-body" rows="2" maxlength="1000" placeholder="Write a message" aria-label="Message"></textarea>
+          <button type="submit" class="primary">Send</button>
+        </form>
+        <p class="muted reply-hint" id="reply-hint" hidden></p>
+        <p class="muted reply-wait" id="reply-wait" hidden></p>
+        <p class="form-error" id="reply-error" role="alert" hidden></p>
+      </section>
+    </div>
 </main>
 <main class="shell" id="profile" aria-labelledby="profile-title" hidden>
     <div class="section-head"><div><h1 id="profile-title">My profile</h1><p>Your golf info and scores.</p></div></div>
@@ -141,6 +172,23 @@
     <p class="muted" id="round-members-guest" hidden>Sign in to see who's playing.</p>
     <p class="form-error" id="round-error" role="alert" hidden></p>
     <button type="button" class="primary round-join" id="round-join"></button>
+    <button type="button" class="secondary round-message" id="round-message">Message host</button>
+  </div>
+  <div id="compose-view" hidden>
+    <div class="dialog-heading"><button type="button" class="text-button golfer-back" id="compose-back">‹ Back to round</button><button type="button" class="close" aria-label="Close">×</button></div>
+    <div class="compose-to"><span class="host-avatar member-avatar" id="compose-avatar" aria-hidden="true"></span>
+      <div><h2 id="compose-title"></h2><p class="muted" id="compose-about"></p></div></div>
+    <div class="thread-messages compose-history" id="compose-history" hidden></div>
+    <form class="compose-form" id="compose-form">
+      <textarea id="compose-body" rows="4" maxlength="1000" required aria-label="Message"></textarea>
+      <p class="muted compose-hint" id="compose-hint"></p>
+      <p class="form-error" id="compose-error" role="alert" hidden></p>
+      <button type="submit" class="primary">Send message</button>
+    </form>
+    <div class="compose-done" id="compose-done" hidden>
+      <p id="compose-status"></p>
+      <a class="secondary" id="compose-open" href="#messages">Open Messages</a>
+    </div>
   </div>
   <div id="golfer-view" hidden>
     <div class="dialog-heading"><button type="button" class="text-button golfer-back" id="golfer-back">‹ Back to round</button><button type="button" class="close" aria-label="Close">×</button></div>

@@ -5,6 +5,7 @@ import { API, dateKey, emptyBag, HOLES, scoreSummary } from "../shared/contracts
 import { clearSession, encodePassword, newSession, sessionUser, verifyPassword } from "./auth.js";
 import { createCourseFinder } from "./courses.js";
 import { openDatabase } from "./data.js";
+import { getThread, listConversations, messageInput, sendMessage, setupMessages, unreadCount } from "./messages.js";
 import { deletePhoto, photoUrl, photoVersion, readPhoto, savePhoto, sendPhoto, setupPhotos } from "./photos.js";
 import { bagInput, credentials, HttpError, postInput, profileInput, scoreInput } from "./validation.js";
 
@@ -82,6 +83,7 @@ function getHome(db, user) {
   if (!user) return { posts, profile: null, scores: null };
   const profile = golferProfile(db, user);
   delete profile.id;
+  profile.unread = unreadCount(db, user);
   return { posts, profile, scores: summarizeScores(roundsOf(db, user)) };
 }
 
@@ -110,6 +112,7 @@ function getRound(db, postId, user) {
     Object.assign(round, known ?? {});
   }
   const { hostId, ...details } = round;
+  details.hostId = hostId;
   // Only signed-in golfers see who is playing.
   const members = user ? db.prepare(`
     SELECT id, name, skill, location, 1 AS host, ${photoVersion("id", "avatar")} AS avatar FROM users WHERE id = ?
@@ -172,6 +175,7 @@ function createAuthThrottle() {
 export function createApp({ database = dbPath, origin, secure = false, courseSource } = {}) {
   const db = openDatabase(database);
   setupPhotos(db);
+  setupMessages(db);
   const findCourses = createCourseFinder(db, courseSource);
   const throttle = createAuthThrottle();
   const server = createServer({ requestTimeout: 15_000 }, async (req, res) => {
@@ -250,6 +254,19 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
         if (!golfer) throw new HttpError(404, "This golfer could not be found.");
         const { recentRounds, averages, total } = summarizeScores(roundsOf(db, golfer.id));
         respond(res, 200, { golfer, scores: { recentRounds, averages, total } });
+        return;
+      }
+      if (path === API.messages && req.method === "GET") {
+        respond(res, 200, { conversations: listConversations(db, user), unread: unreadCount(db, user) });
+        return;
+      }
+      const threadPath = /^\/api\/messages\/(\d+)$/.exec(path);
+      if (threadPath && req.method === "GET") {
+        respond(res, 200, getThread(db, user, Number(threadPath[1])));
+        return;
+      }
+      if (threadPath && req.method === "POST") {
+        respond(res, 201, sendMessage(db, user, Number(threadPath[1]), messageInput(await readJson(req))));
         return;
       }
       const ownPhoto = /^\/api\/profile\/(avatar|cover)$/.exec(path);
