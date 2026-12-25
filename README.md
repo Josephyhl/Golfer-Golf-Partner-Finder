@@ -224,8 +224,8 @@ position. Greater Boston is bundled in `server/courses-seed.json` (© OpenStreet
 contributors, ODbL), so it works even when Overpass is down, which is common.
 The home map asks for a radius that covers its whole view (center to corner,
 5–60 km; other lookups use 25 km). When the map stops moving, all the new cells in that area are fetched in one Overpass
-query. If a server is slow (8 s) or fails, the next one is tried in parallel and
-the first answer wins. The response says how many cells are still missing, and
+query. If a server is slow (4 s) or fails, the next one is tried in parallel and
+the first answer wins. Servers that answered lately are asked first, and one that failed in the last five minutes is asked last, so an outage costs one slow lookup instead of one per lookup. The response says how many cells are still missing, and
 the home map shows a pill at the bottom: "Finding golf courses…" while loading,
 "↻ Search this area" to retry a failed area, "Sign in to see courses here" for
 guests in an area not stored yet, and "Zoom in to find courses" below zoom 8.

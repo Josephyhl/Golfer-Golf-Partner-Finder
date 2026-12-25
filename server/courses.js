@@ -4,11 +4,25 @@ import { HttpError } from "./validation.js";
 // Public Overpass servers; each is often busy, so a slow or failing one gets a backup.
 const overpassUrls = [
   "https://overpass-api.de/api/interpreter",
+  "https://overpass.openstreetmap.fr/api/interpreter",
   "https://overpass.kumi.systems/api/interpreter",
   "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
   "https://overpass.private.coffee/api/interpreter",
 ];
-const backupAfterMs = 8000;
+const backupAfterMs = 4000;
+// Servers that answered lately are asked first; one that failed in the last few minutes is asked last.
+const serverHealth = new Map();
+const failurePenaltyMs = 5 * 60 * 1000;
+export function rankedServers(now = Date.now()) {
+  const state = (url) => serverHealth.get(url) ?? { ok: 0, failed: 0 };
+  const recentlyFailed = (url) => state(url).failed > state(url).ok && now - state(url).failed < failurePenaltyMs;
+  return [...overpassUrls].sort((a, b) => recentlyFailed(a) - recentlyFailed(b) || state(b).ok - state(a).ok ||
+    overpassUrls.indexOf(a) - overpassUrls.indexOf(b));
+}
+function noteServer(url, ok) {
+  const state = serverHealth.get(url) ?? { ok: 0, failed: 0 };
+  serverHealth.set(url, { ...state, [ok ? "ok" : "failed"]: Date.now() });
+}
 export const CELL = 0.5;
 // Default search radius; the home map asks for one that covers its view, up to MAX_RADIUS_KM.
 const radiusKm = 25;
@@ -29,7 +43,7 @@ export const cellKey = (lat, lng) => Math.floor(lat / CELL) * CELL + "," + Math.
 async function askOverpass(url, query, signal) {
   const response = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "FairwayClub/0.1" },
+    headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "Golfer/0.1 (+https://golfer-partner-finder.fly.dev)" },
     body: new URLSearchParams({ data: query }),
     signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
   });
@@ -41,6 +55,7 @@ async function askOverpass(url, query, signal) {
 // in the next one when a server fails or takes longer than a few seconds; the first answer wins.
 function overpass(query) {
   const controller = new AbortController();
+  const urls = rankedServers();
   return new Promise((resolve, reject) => {
     let next = 0;
     let running = 0;
@@ -48,20 +63,22 @@ function overpass(query) {
     let timer;
     const launch = () => {
       clearTimeout(timer);
-      if (done || next >= overpassUrls.length) return;
-      const url = overpassUrls[next++];
+      if (done || next >= urls.length) return;
+      const url = urls[next++];
       running += 1;
       askOverpass(url, query, controller.signal).then((elements) => {
         if (done) return;
         done = true;
+        noteServer(url, true);
         clearTimeout(timer);
         controller.abort();
         resolve(elements);
       }, (error) => {
         running -= 1;
         if (done) return;
+        noteServer(url, false);
         console.warn("Overpass " + url + " failed: " + error.message);
-        if (next < overpassUrls.length) launch();
+        if (next < urls.length) launch();
         else if (running === 0) {
           done = true;
           reject(new Error("No Overpass server answered."));
