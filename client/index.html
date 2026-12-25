@@ -148,12 +148,33 @@
           <button type="button" class="secondary" id="settings-locate">Use my location</button>
         </div>
       </section>
+      <section class="card settings-card" aria-labelledby="settings-blocked-title">
+        <h2 id="settings-blocked-title">Blocked golfers</h2>
+        <p class="muted settings-intro">Blocked golfers can't see your rounds or message you, and you won't see theirs. They aren't told.</p>
+        <ul class="blocked-list" id="blocked-list"></ul>
+        <p class="muted blocked-empty" id="blocked-empty">You haven't blocked anyone.</p>
+      </section>
       <section class="card settings-card" aria-labelledby="settings-session-title">
         <h2 id="settings-session-title">Sign out</h2>
         <div class="settings-row">
           <div><strong>Sign out of Golfer</strong><span class="muted">You can sign back in any time with your email.</span></div>
           <button type="button" class="secondary danger-button" id="settings-sign-out">Sign out</button>
         </div>
+      </section>
+      <section class="card settings-card" aria-labelledby="settings-delete-title">
+        <h2 id="settings-delete-title">Delete account</h2>
+        <div class="settings-row" id="delete-start-row">
+          <div><strong>Delete your Golfer account</strong><span class="muted">Removes your profile, photos, scores and messages, and cancels the rounds you're hosting. This can't be undone.</span></div>
+          <button type="button" class="secondary danger-button" id="delete-start">Delete account</button>
+        </div>
+        <form class="confirm-box delete-form" id="delete-form" hidden novalidate>
+          <p>Enter your password to delete your account for good. Players in rounds you're hosting will get a message that the round was canceled.</p>
+          <input type="text" name="username" id="delete-username" autocomplete="username" hidden>
+          <label>Password<input type="password" name="password" id="delete-password" autocomplete="current-password" required></label>
+          <p class="form-error" id="delete-error" role="alert" hidden></p>
+          <div><button type="submit" class="primary danger-solid">Delete my account</button>
+            <button type="button" class="secondary" id="delete-cancel">Keep my account</button></div>
+        </form>
       </section>
     </div>
     <section class="card settings-card language-card" aria-labelledby="settings-language-title">
@@ -179,6 +200,10 @@
           <a class="text-button thread-back" href="#messages" aria-label="Back to conversations">‹</a>
           <span class="host-avatar thread-avatar" id="thread-avatar" aria-hidden="true"></span>
           <strong id="thread-name"></strong>
+          <div class="safety-actions thread-actions" id="thread-actions">
+            <button type="button" class="text-button" id="thread-report">Report</button>
+            <button type="button" class="text-button danger-button" id="thread-block">Block</button>
+          </div>
         </div>
         <div class="thread-messages" id="thread-messages" hidden></div>
         <form class="reply-form" id="reply-form" hidden>
@@ -267,6 +292,7 @@
     <p class="form-error" id="round-error" role="alert" hidden></p>
     <button type="button" class="primary round-join" id="round-join"></button>
     <button type="button" class="secondary round-message" id="round-message">Message host</button>
+    <button type="button" class="text-button round-report" id="round-report">Report this round</button>
     <div class="host-actions" id="host-actions" hidden>
       <p class="muted">You're hosting this round.</p>
       <div><button type="button" class="secondary" id="round-edit">Edit round</button>
@@ -328,8 +354,38 @@
       <h3 class="golfer-games-title">What's in the bag</h3>
       <div class="bag-list" id="golfer-bag"></div>
       <p class="muted" id="golfer-bag-empty" hidden>No clubs added yet.</p>
+      <p class="muted golfer-blocked" id="golfer-blocked" hidden>You blocked this golfer. They can't see your rounds or message you, and you won't see theirs.</p>
+      <div class="safety-actions golfer-actions">
+        <button type="button" class="text-button" id="golfer-report">Report</button>
+        <button type="button" class="text-button danger-button" id="golfer-block">Block</button>
+      </div>
     </div>
   </div>
+</dialog>
+<dialog id="report-dialog" aria-labelledby="report-title">
+  <div class="dialog-heading"><h2 id="report-title">Report</h2><button type="button" class="close" aria-label="Close">×</button></div>
+  <form id="report-form">
+    <p class="muted report-about" id="report-about"></p>
+    <fieldset class="choice-list"><legend>What's wrong?</legend>
+      <label><input type="radio" name="reason" value="spam" required>Spam or advertising</label>
+      <label><input type="radio" name="reason" value="harassment">Harassment or hate</label>
+      <label><input type="radio" name="reason" value="inappropriate">Inappropriate photos or words</label>
+      <label><input type="radio" name="reason" value="fake">Fake profile or round</label>
+      <label><input type="radio" name="reason" value="other">Something else</label>
+    </fieldset>
+    <label>Details (optional)<textarea name="details" rows="3" maxlength="500" placeholder="What happened?"></textarea></label>
+    <label class="check-row" id="report-block-row"><input type="checkbox" name="block" checked><span id="report-block-label"></span></label>
+    <p class="form-error" role="alert" hidden></p>
+    <button type="submit" class="primary">Send report</button>
+  </form>
+</dialog>
+<dialog id="block-dialog" aria-labelledby="block-title">
+  <div class="dialog-heading"><h2 id="block-title">Block</h2><button type="button" class="close" aria-label="Close">×</button></div>
+  <form id="block-form">
+    <p class="block-text">They won't see your rounds or be able to message you, and you won't see theirs. They're taken out of your upcoming rounds, and you out of theirs. They aren't told.</p>
+    <p class="form-error" role="alert" hidden></p>
+    <button type="submit" class="primary danger-solid">Block</button>
+  </form>
 </dialog>
 <dialog id="course-dialog" aria-labelledby="course-name">
   <div class="dialog-heading"><h2 id="course-name"></h2><button type="button" class="close" aria-label="Close">×</button></div>

@@ -716,7 +716,68 @@ function renderSettings() {
   get("settings-email").textContent = profile.email ?? "";
   // Lets password managers save the new password under the right account.
   get("password-username").value = profile.email ?? "";
+  get("delete-username").value = profile.email ?? "";
+  const blocked = profile.blocked ?? [];
+  get("blocked-list").replaceChildren(...blocked.map((golfer) => {
+    const item = document.createElement("li");
+    const avatar = document.createElement("span");
+    avatar.className = "host-avatar member-avatar";
+    avatar.setAttribute("aria-hidden", "true");
+    fillAvatar(avatar, golfer.name, golfer.avatar);
+    const name = document.createElement("strong");
+    name.textContent = golfer.name;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "secondary";
+    button.textContent = t("Unblock");
+    button.setAttribute("aria-label", t("Unblock {name}", { name: golfer.name }));
+    button.addEventListener("click", () => void unblock(golfer, button));
+    item.append(avatar, name, button);
+    return item;
+  }));
+  get("blocked-empty").hidden = blocked.length > 0;
 }
+
+// ---- Delete account ----
+function showDeleteForm(open) {
+  get("delete-start-row").hidden = open;
+  get("delete-form").hidden = !open;
+  get("delete-error").hidden = true;
+  get("delete-password").value = "";
+  (open ? get("delete-password") : get("delete-start")).focus();
+}
+get("delete-start").addEventListener("click", () => showDeleteForm(true));
+get("delete-cancel").addEventListener("click", () => showDeleteForm(false));
+get("delete-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const password = get("delete-password").value;
+  const error = get("delete-error");
+  if (!password) {
+    error.textContent = t("Enter your password.");
+    error.hidden = false;
+    get("delete-password").focus();
+    return;
+  }
+  const button = get("delete-form").querySelector("[type=submit]");
+  button.disabled = true;
+  error.hidden = true;
+  try {
+    const home = await request(API.account, "DELETE", { password });
+    get("delete-form").hidden = true;
+    get("delete-start-row").hidden = false;
+    messagesView.thread = null;
+    messagesView.conversations = [];
+    update(home);
+    location.hash = "#";
+    notify(t("Your account was deleted."));
+  } catch (failure) {
+    error.textContent = failure instanceof ApiError ? failure.message : t("Could not reach the server. Try again.");
+    error.hidden = false;
+    if (failure.status === 401) await refresh();
+  } finally {
+    button.disabled = false;
+  }
+});
 
 // Shows whether the browser shares your location; only the browser can change that permission.
 async function renderLocationSetting() {
@@ -1619,7 +1680,7 @@ function renderConversations() {
     const top = document.createElement("span");
     top.className = "conversation-top";
     const name = document.createElement("strong");
-    name.textContent = golfer.name;
+    name.textContent = golfer.deleted ? t("Deleted golfer") : golfer.name;
     const time = document.createElement("span");
     time.className = "muted";
     time.textContent = formatStamp(last.created);
@@ -1658,7 +1719,8 @@ function renderThread() {
   get("reply-hint").hidden = !open || !data.canSend || hasReplied(data);
   if (!open) return;
   fillAvatar(get("thread-avatar"), data.golfer.name, data.golfer.avatar);
-  get("thread-name").textContent = data.golfer.name;
+  get("thread-name").textContent = data.golfer.deleted ? t("Deleted golfer") : data.golfer.name;
+  get("thread-actions").hidden = data.golfer.deleted;
   get("reply-hint").textContent = oneMessageRule(data.golfer.name);
   get("reply-wait").textContent = t("Message sent.") + " " + oneMessageRule(data.golfer.name);
   const box = get("thread-messages");
@@ -1898,6 +1960,7 @@ function renderRound() {
   get("cancel-confirm").hidden = true;
   get("round-message").hidden = Boolean(round.own);
   get("round-message").textContent = t("Message {name}", { name: round.host });
+  get("round-report").hidden = Boolean(round.own || !members);
 }
 
 async function openRound(id) {
@@ -1997,6 +2060,9 @@ async function openGolfer(id) {
   get("round-error").hidden = true;
   try {
     const { golfer, scores } = await request(API.golfer(id));
+    roundView.golfer = golfer;
+    get("golfer-blocked").hidden = !golfer.blockedByYou;
+    get("golfer-block").textContent = golfer.blockedByYou ? t("Unblock") : t("Block");
     fillAvatar(get("golfer-avatar"), golfer.name, golfer.avatar);
     showCover(get("golfer-cover"), golfer.cover);
     for (const holes of HOLES) {
@@ -2023,6 +2089,98 @@ async function openGolfer(id) {
     get("round-error").hidden = false;
   }
 }
+
+// ---- Report and block ----
+// target: { id, name, blocked?, post?: { id, course }, conversation? }
+let safetyTarget = null;
+const reportDialog = get("report-dialog");
+const reportForm = get("report-form");
+const blockDialog = get("block-dialog");
+
+function openReport(target) {
+  if (!requireAccount()) return;
+  safetyTarget = target;
+  reportForm.reset();
+  reportForm.querySelector(".form-error").hidden = true;
+  get("report-title").textContent = t("Report {name}", { name: target.name });
+  get("report-about").textContent = target.post ? t("About their round at {course}.", { course: target.post.course })
+    : target.conversation ? t("Your recent messages with {name} are included, so we can review them.", { name: target.name })
+      : t("About their profile.");
+  get("report-block-label").textContent = t("Also block {name}", { name: target.name });
+  get("report-block-row").hidden = Boolean(target.blocked);
+  reportDialog.showModal();
+}
+
+function openBlock(target) {
+  if (target.blocked) {
+    void unblock(target);
+    return;
+  }
+  safetyTarget = target;
+  blockDialog.querySelector(".form-error").hidden = true;
+  get("block-title").textContent = t("Block {name}?", { name: target.name });
+  blockDialog.showModal();
+}
+
+// After a block the golfer's rounds and conversation disappear, so close what showed them.
+async function afterBlock(home, target) {
+  update(home);
+  if (get("round-dialog").open) get("round-dialog").close();
+  if (threadId() === target.id) location.hash = "#messages";
+  messagesView.thread = null;
+  await loadMessages();
+}
+
+async function unblock(target, button) {
+  if (button) button.disabled = true;
+  try {
+    update(await request(API.block(target.id), "DELETE"));
+    notify(t("{name} is unblocked.", { name: target.name }));
+    if (get("round-dialog").open && !get("golfer-view").hidden && roundView.golfer?.id === target.id) await openGolfer(target.id);
+  } catch (failure) {
+    notify(failure instanceof ApiError ? failure.message : t("Could not reach the server. Try again."));
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+wireForm(reportDialog, reportForm, async (data) => {
+  const target = safetyTarget;
+  await request(API.reports, "POST", {
+    golfer: target.id, post: target.post?.id ?? null, conversation: Boolean(target.conversation),
+    reason: data.reason, details: data.details ?? "",
+  });
+  if (data.block && !target.blocked) await afterBlock(await request(API.block(target.id), "PUT"), target);
+  notify(t("Thanks for reporting. We review every report within 24 hours."));
+});
+wireForm(blockDialog, get("block-form"), async () => {
+  const target = safetyTarget;
+  const home = await request(API.block(target.id), "PUT");
+  blockDialog.close();
+  await afterBlock(home, target);
+  notify(t("{name} is blocked.", { name: target.name }));
+});
+
+get("golfer-report").addEventListener("click", () => {
+  const golfer = roundView.golfer;
+  openReport({ id: golfer.id, name: golfer.name, blocked: golfer.blockedByYou });
+});
+get("golfer-block").addEventListener("click", () => {
+  const golfer = roundView.golfer;
+  openBlock({ id: golfer.id, name: golfer.name, blocked: golfer.blockedByYou });
+});
+get("round-report").addEventListener("click", () => {
+  const { round } = roundView.data;
+  openReport({ id: round.hostId, name: round.host, post: { id: round.id, course: round.course } });
+});
+get("thread-report").addEventListener("click", () => {
+  const { golfer } = messagesView.thread;
+  openReport({ id: golfer.id, name: golfer.name, conversation: true });
+});
+get("thread-block").addEventListener("click", () => {
+  const { golfer } = messagesView.thread;
+  openBlock({ id: golfer.id, name: golfer.name });
+});
 
 get("golfer-back").addEventListener("click", () => {
   get("golfer-view").hidden = true;

@@ -1,12 +1,14 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import { API, emptyBag, HOLES, scoreSummary, teeStamp } from "../shared/contracts.js";
 import { clearSession, encodePassword, newSession, sessionUser, verifyPassword } from "./auth.js";
+import { blockedBetween, hiddenSql, isHidden, setupBlocks } from "./blocks.js";
 import { createCourseFinder, createRegionFinder, MAX_RADIUS_KM } from "./courses.js";
-import { openDatabase } from "./data.js";
-import { getThread, listConversations, messageInput, sendMessage, sendNotice, setupMessages, unreadCount } from "./messages.js";
+import { defaultDbPath as dbPath, openDatabase } from "./data.js";
+import { getThread, listConversations, messageInput, roundSummary, sendMessage, sendNotice, setupMessages, unreadCount } from "./messages.js";
 import { deletePhoto, photoUrl, photoVersion, readPhoto, savePhoto, sendPhoto, setupPhotos } from "./photos.js";
+import { blockedList, blockGolfer, deleteAccount, fileReport, reportInput, setupReports, unblockGolfer } from "./safety.js";
 import { bagInput, credentials, HttpError, passwordChange, postInput, profileInput, roundEditInput, scoreInput } from "./validation.js";
 
 const assets = new Map([
@@ -21,7 +23,6 @@ const assets = new Map([
   ["/vendor/maplibre-gl-worker.mjs", ["../node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs", "text/javascript; charset=utf-8"]],
   ["/vendor/maplibre-gl.css", ["../node_modules/maplibre-gl/dist/maplibre-gl.css", "text/css; charset=utf-8"]],
 ]);
-const dbPath = fileURLToPath(new URL("./data/fairway.sqlite", import.meta.url));
 
 function respond(res, status, body, cookie) {
   res.statusCode = status;
@@ -80,15 +81,6 @@ function transaction(db, work) {
     db.exec("ROLLBACK");
     throw error;
   }
-}
-
-// "Tue, Dec 29 at 7:30 AM ET, 18 holes", for notices sent to a round's players.
-function roundSummary({ date, time, holes }) {
-  const day = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })
-    .format(new Date(date + "T00:00:00Z"));
-  const [hour, minute] = time.split(":").map(Number);
-  return day + " at " + (hour % 12 || 12) + ":" + String(minute).padStart(2, "0") + (hour < 12 ? " AM" : " PM") +
-    " ET, " + holes + " holes";
 }
 
 // The host edits (PUT) or cancels (DELETE) an upcoming round; joined players get a notice.
@@ -168,7 +160,7 @@ function homeFor(db, user, now) {
            EXISTS(SELECT 1 FROM memberships WHERE post_id = p.id AND user_id = ?) AS joined
     FROM posts p JOIN users u ON u.id = p.user_id
     LEFT JOIN memberships m ON m.post_id = p.id
-    WHERE p.date || ' ' || p.time > ? GROUP BY p.id ORDER BY p.date, p.time, p.id
+    WHERE p.date || ' ' || p.time > ? AND NOT ${hiddenSql("p.user_id", user)} GROUP BY p.id ORDER BY p.date, p.time, p.id
   `).all(user ?? 0, user ?? 0, now)
     .map(({ hostId, hostAvatar, ...post }) => ({ ...post, hostAvatar: photoUrl(hostId, "avatar", hostAvatar) }));
   if (!user) return { posts, profile: null, scores: null, played: [] };
@@ -177,6 +169,8 @@ function homeFor(db, user, now) {
   profile.unread = unreadCount(db, user);
   // Your own email, for the Settings page; other golfers never see it.
   profile.email = db.prepare("SELECT email FROM users WHERE id = ?").get(user).email;
+  // Golfers you blocked, for Settings.
+  profile.blocked = blockedList(db, user);
   return { posts, profile, scores: summarizeScores(roundsOf(db, user)), played: playedRounds(db, user, now) };
 }
 
@@ -202,11 +196,15 @@ function getRound(db, postId, user, now) {
            u.name AS host, p.user_id = ? AS own,
            p.spots - (SELECT COUNT(*) FROM memberships WHERE post_id = p.id) AS available,
            EXISTS(SELECT 1 FROM memberships WHERE post_id = p.id AND user_id = ?) AS joined,
-           p.date || ' ' || p.time <= ? AS played
+           p.date || ' ' || p.time <= ? AS played, ${hiddenSql("p.user_id", user)} AS hidden
     FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?
   `).get(user ?? 0, user ?? 0, now, postId);
-  // A played round stays visible only to the golfers who were in it.
-  if (!round || (round.played && !round.own && !round.joined)) throw new HttpError(404, "This round is no longer available.");
+  // A played round stays visible only to the golfers who were in it; a blocked or suspended
+  // host's rounds aren't visible at all.
+  if (!round || (round.played && !round.own && !round.joined) || (round.hidden && !round.played)) {
+    throw new HttpError(404, "This round is no longer available.");
+  }
+  delete round.hidden;
   round.played = Boolean(round.played);
   if (round.played) {
     round.score = db.prepare("SELECT id, course, date, holes, strokes FROM scores WHERE post_id = ? AND user_id = ?")
@@ -224,7 +222,7 @@ function getRound(db, postId, user, now) {
     SELECT id, name, skill, location, 1 AS host, ${photoVersion("id", "avatar")} AS avatar FROM users WHERE id = ?
     UNION ALL
     SELECT u.id, u.name, u.skill, u.location, 0, ${photoVersion("u.id", "avatar")} FROM memberships m
-    JOIN users u ON u.id = m.user_id WHERE m.post_id = ?
+    JOIN users u ON u.id = m.user_id WHERE m.post_id = ? AND NOT ${hiddenSql("u.id", user)}
   `).all(hostId, postId).map((member) => ({
     ...member, host: Boolean(member.host), you: member.id === user, avatar: photoUrl(member.id, "avatar", member.avatar),
   })) : null;
@@ -237,6 +235,9 @@ function changeMembership(db, postId, user, join, now) {
     const post = db.prepare("SELECT user_id, date, time, spots FROM posts WHERE id = ?").get(postId);
     if (!post || post.date + " " + post.time <= now) throw new HttpError(404, "This round is no longer available.");
     if (post.user_id === user) throw new HttpError(400, "You already host this round.");
+    if (join && (blockedBetween(db, post.user_id, user) || isHidden(db, user, post.user_id))) {
+      throw new HttpError(404, "This round is no longer available.");
+    }
     if (join) {
       const result = db.prepare(`
         INSERT INTO memberships (post_id, user_id)
@@ -283,6 +284,8 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
   const db = openDatabase(database);
   setupPhotos(db);
   setupMessages(db);
+  setupBlocks(db);
+  setupReports(db);
   const findCourses = createCourseFinder(db, courseSource);
   const findRegion = createRegionFinder(db, regionSource);
   const throttle = createAuthThrottle();
@@ -324,8 +327,9 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
           if (!account) throw new HttpError(409, "An account already uses this email.");
           accountId = account.id;
         } else {
-          const account = db.prepare("SELECT id, password FROM users WHERE email = ?").get(email);
+          const account = db.prepare("SELECT id, password, suspended FROM users WHERE email = ?").get(email);
           if (!await verifyPassword(password, account?.password)) throw new HttpError(401, "Email or password is incorrect.");
+          if (account.suspended) throw new HttpError(403, "This account has been suspended for breaking Golfer's rules.");
           accountId = account.id;
         }
         respond(res, registering ? 201 : 200, home(accountId), newSession(db, req, accountId, secure));
@@ -365,8 +369,14 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
 
       const golferPath = /^\/api\/golfers\/(\d+)$/.exec(path);
       if (golferPath && req.method === "GET") {
-        const golfer = golferProfile(db, Number(golferPath[1]), now);
-        if (!golfer) throw new HttpError(404, "This golfer could not be found.");
+        const id = Number(golferPath[1]);
+        const golfer = golferProfile(db, id, now);
+        const { deleted, suspended } = db.prepare("SELECT deleted, suspended FROM users WHERE id = ?").get(id) ?? {};
+        // A golfer who blocked you is hidden; one you blocked stays visible so you can unblock.
+        const blockedByYou = db.prepare("SELECT 1 FROM blocks WHERE blocker = ? AND blocked = ?").get(user, id) !== undefined;
+        const blockedYou = db.prepare("SELECT 1 FROM blocks WHERE blocker = ? AND blocked = ?").get(id, user) !== undefined;
+        if (!golfer || deleted || suspended || blockedYou) throw new HttpError(404, "This golfer could not be found.");
+        golfer.blockedByYou = blockedByYou;
         const { recentRounds, averages, total } = summarizeScores(roundsOf(db, golfer.id));
         respond(res, 200, { golfer, scores: { recentRounds, averages, total } });
         return;
@@ -394,6 +404,31 @@ export function createApp({ database = dbPath, origin, secure = false, courseSou
         // Sign out every other device; this one gets a fresh session.
         db.prepare("DELETE FROM sessions WHERE user_id = ?").run(user);
         respond(res, 200, home(user), newSession(db, req, user, secure));
+        return;
+      }
+      if (path === API.account && req.method === "DELETE") {
+        // Rate-limited like sign-in, since it checks a password.
+        throttle(req.socket.remoteAddress);
+        const { password } = await readJson(req);
+        const account = db.prepare("SELECT password FROM users WHERE id = ?").get(user);
+        if (typeof password !== "string" || !await verifyPassword(password, account.password)) {
+          throw new HttpError(400, "Your password is incorrect.");
+        }
+        deleteAccount(db, user, now);
+        respond(res, 200, home(null), clearSession(db, req, secure));
+        return;
+      }
+      const blockPath = /^\/api\/golfers\/(\d+)\/block$/.exec(path);
+      if (blockPath && (req.method === "PUT" || req.method === "DELETE")) {
+        if (req.method === "PUT") blockGolfer(db, user, Number(blockPath[1]), now);
+        else unblockGolfer(db, user, Number(blockPath[1]));
+        respond(res, 200, home(user));
+        return;
+      }
+      if (path === API.reports && req.method === "POST") {
+        const id = fileReport(db, user, reportInput(await readJson(req)));
+        console.log("New report #" + id + ". Review it with: npm run admin -- show " + id);
+        respond(res, 201, { report: id });
         return;
       }
       if (roundPath && (req.method === "PUT" || req.method === "DELETE")) {

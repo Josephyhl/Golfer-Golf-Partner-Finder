@@ -42,7 +42,9 @@ function requestToken(request, secure) {
 export function sessionUser(db, request, secure) {
   const token = requestToken(request, secure);
   if (!token) return null;
-  return db.prepare("SELECT user_id FROM sessions WHERE token_hash = ? AND expires > ?")
+  // Suspended and deleted accounts are signed out everywhere.
+  return db.prepare(`SELECT s.user_id FROM sessions s JOIN users u ON u.id = s.user_id
+                     WHERE s.token_hash = ? AND s.expires > ? AND u.suspended = 0 AND u.deleted = 0`)
     .get(hashToken(token), Date.now())?.user_id ?? null;
 }
 

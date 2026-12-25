@@ -141,6 +141,28 @@ Done:
   game opens the score window with a Delete option that asks to confirm).
   Log a round; recent five games, 9-hole and 18-hole averages, and the
   five most-played courses with best score.
+- Delete account: Settings → Delete account asks for your password, then
+  removes your profile, photos, scores, messages, blocks and sign-ins, and
+  cancels the upcoming rounds you host (their players get a notice). Only a row
+  with your id and the name "Deleted golfer" stays, so rounds already played
+  still show who played; the email can be used again. (App Store rule 5.1.1.)
+- Report and block (App Store rule 1.2): golfers can report a profile (from the
+  golfer window), a round ("Report this round") or a conversation (Report in
+  the thread header), with a reason and optional details, and block from the
+  same places or from the report itself. A report keeps a copy of the profile,
+  the round and the last 30 messages, so edits don't erase it; each golfer can
+  send 10 a day. A block works both ways: neither sees the other's rounds,
+  profile or conversation, they can't message or join each other's rounds, and
+  each leaves the other's upcoming rounds. The blocked golfer isn't told.
+  Settings lists blocked golfers with Unblock.
+- Moderation: `npm run admin -- reports` lists open reports (the server also
+  logs each new one), `show <report>` prints one with its copy, and
+  `resolve`/`dismiss <report> [note]` close it. `suspend <golfer>` signs them
+  out, refuses their sign-in, hides them like a block for everyone, cancels
+  their upcoming rounds and resolves their open reports (`unsuspend` lifts it).
+  `remove-round <round>` and `clear-profile <golfer>` take down content, and
+  `golfer <golfer>` shows their report history. Apple expects reports to be
+  acted on within 24 hours.
 - Security basics: same-origin check on API writes, CSP, JSON size limit,
   input validation shared through `shared/contracts.js`.
 
@@ -178,7 +200,7 @@ provider.
 ## Running on a server
 
 Use a Node host with a persistent disk for SQLite. Set `FAIRWAY_DB` to a path on
-that disk. Run behind HTTPS with `NODE_ENV=production` and `APP_ORIGIN` set to
+that disk (`npm run admin` reads the same variable). Run behind HTTPS with `NODE_ENV=production` and `APP_ORIGIN` set to
 the browser-facing HTTPS origin with no trailing slash. Set `HOST` and `PORT`
 to the host's listen interface and port as needed. The private static demo URL
 is a separate deployment.

@@ -1,6 +1,9 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
+
+export const defaultDbPath = fileURLToPath(new URL("./data/fairway.sqlite", import.meta.url));
 
 export function openDatabase(path) {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
@@ -42,6 +45,11 @@ export function openDatabase(path) {
   // Added later: the golfer's clubs as JSON (see bagInput).
   const userColumns = db.prepare("PRAGMA table_info(users)").all().map(({ name }) => name);
   if (!userColumns.includes("bag")) db.exec("ALTER TABLE users ADD COLUMN bag TEXT NOT NULL DEFAULT ''");
+  // Added later: suspended by a moderator (see admin.js), and deleted by the golfer. A deleted
+  // account keeps only its id and the name "Deleted golfer", so rounds it played in still add up.
+  if (!userColumns.includes("suspended")) {
+    db.exec("ALTER TABLE users ADD COLUMN suspended INTEGER NOT NULL DEFAULT 0; ALTER TABLE users ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0;");
+  }
   // Added later: the round a score was logged from, so each round gets one score per golfer.
   const scoreColumns = db.prepare("PRAGMA table_info(scores)").all().map(({ name }) => name);
   if (!scoreColumns.includes("post_id")) {

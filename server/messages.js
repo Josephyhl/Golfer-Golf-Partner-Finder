@@ -1,4 +1,5 @@
 import { dateKey } from "../shared/contracts.js";
+import { blockedBetween, hiddenSql, isHidden } from "./blocks.js";
 import { photoUrl, photoVersion } from "./photos.js";
 import { HttpError } from "./validation.js";
 
@@ -21,6 +22,15 @@ export function setupMessages(db) {
   if (!columns.includes("kind")) db.exec("ALTER TABLE messages ADD COLUMN kind TEXT NOT NULL DEFAULT 'text'");
 }
 
+// "Tue, Dec 29 at 7:30 AM ET, 18 holes", for notices sent to a round's players.
+export function roundSummary({ date, time, holes }) {
+  const day = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })
+    .format(new Date(date + "T00:00:00Z"));
+  const [hour, minute] = time.split(":").map(Number);
+  return day + " at " + (hour % 12 || 12) + ":" + String(minute).padStart(2, "0") + (hour < 12 ? " AM" : " PM") +
+    " ET, " + holes + " holes";
+}
+
 // Sends an automatic notice; notices skip, and don't count toward, the one-message rule.
 export function sendNotice(db, sender, recipient, body, postId = null) {
   db.prepare("INSERT INTO messages (sender, recipient, body, post_id, created, kind) VALUES (?, ?, ?, ?, ?, 'notice')")
@@ -28,13 +38,20 @@ export function sendNotice(db, sender, recipient, body, postId = null) {
 }
 
 function golferCard(db, id) {
-  const golfer = db.prepare(`SELECT id, name, ${photoVersion("id", "avatar")} AS avatar FROM users WHERE id = ?`).get(id);
+  const golfer = db.prepare(`SELECT id, name, deleted, ${photoVersion("id", "avatar")} AS avatar FROM users WHERE id = ?`).get(id);
   if (!golfer) throw new HttpError(404, "This golfer could not be found.");
-  return { ...golfer, avatar: photoUrl(id, "avatar", golfer.avatar) };
+  return { ...golfer, deleted: Boolean(golfer.deleted), avatar: photoUrl(id, "avatar", golfer.avatar) };
+}
+
+// Blocked (either way), suspended and deleted golfers can't be messaged.
+function reachable(db, user, other) {
+  const golfer = db.prepare("SELECT suspended, deleted FROM users WHERE id = ?").get(other);
+  return Boolean(golfer) && !golfer.suspended && !golfer.deleted && !blockedBetween(db, user, other);
 }
 
 // True when `user` may send to `other`: they have never written, or the other has replied.
 function canSend(db, user, other) {
+  if (!reachable(db, user, other)) return false;
   const sent = db.prepare("SELECT COUNT(*) AS n FROM messages WHERE sender = ? AND recipient = ? AND kind = 'text'")
     .get(user, other).n;
   if (sent === 0) return true;
@@ -43,13 +60,15 @@ function canSend(db, user, other) {
 }
 
 export const unreadCount = (db, user) =>
-  db.prepare("SELECT COUNT(*) AS n FROM messages WHERE recipient = ? AND read = 0").get(user).n;
+  db.prepare(`SELECT COUNT(*) AS n FROM messages WHERE recipient = ? AND read = 0 AND NOT ${hiddenSql("sender", user)}`).get(user).n;
 
 export function listConversations(db, user) {
   const rows = db.prepare(`
-    SELECT CASE WHEN sender = ? THEN recipient ELSE sender END AS other, MAX(id) AS last,
-           SUM(recipient = ? AND read = 0) AS unread
-    FROM messages WHERE sender = ? OR recipient = ? GROUP BY other ORDER BY last DESC
+    SELECT * FROM (
+      SELECT CASE WHEN sender = ? THEN recipient ELSE sender END AS other, MAX(id) AS last,
+             SUM(recipient = ? AND read = 0) AS unread
+      FROM messages WHERE sender = ? OR recipient = ? GROUP BY other
+    ) c WHERE NOT ${hiddenSql("c.other", user)} ORDER BY last DESC
   `).all(user, user, user, user);
   return rows.map(({ other, last, unread }) => {
     const message = db.prepare("SELECT sender, body, created, kind FROM messages WHERE id = ?").get(last);
@@ -64,6 +83,9 @@ export function listConversations(db, user) {
 export function getThread(db, user, other) {
   if (other === user) throw new HttpError(400, "You can't message yourself.");
   const golfer = golferCard(db, other);
+  if (isHidden(db, user, other)) {
+    throw new HttpError(404, "This conversation isn't available.");
+  }
   db.prepare("UPDATE messages SET read = 1 WHERE sender = ? AND recipient = ? AND read = 0").run(other, user);
   const messages = db.prepare(`
     SELECT m.id, m.body, m.created, m.kind, m.sender = ? AS fromMe, p.id AS postId, p.course, p.date, p.time
@@ -87,6 +109,7 @@ export function messageInput(data) {
 export function sendMessage(db, user, other, { body, postId }) {
   if (other === user) throw new HttpError(400, "You can't message yourself.");
   const golfer = golferCard(db, other);
+  if (!reachable(db, user, other)) throw new HttpError(403, "You can't message this golfer.");
   db.exec("BEGIN IMMEDIATE");
   try {
     if (!canSend(db, user, other)) {

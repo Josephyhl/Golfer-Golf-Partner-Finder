@@ -55,7 +55,14 @@ export const API = {
   password: "/api/profile/password",
   messages: "/api/messages",
   thread: (id) => "/api/messages/" + encodeURIComponent(id),
+  account: "/api/account",
+  block: (id) => "/api/golfers/" + encodeURIComponent(id) + "/block",
+  reports: "/api/reports",
 };
+
+// Why a golfer, round or conversation was reported.
+export const REPORT_REASONS = ["spam", "harassment", "inappropriate", "fake", "other"];
+export const REPORT_DETAILS_MAX = 500;
 
 const easternDate = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit",

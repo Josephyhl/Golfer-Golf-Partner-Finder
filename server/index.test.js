@@ -232,7 +232,7 @@ test("round details show the course location, members to signed-in golfers, and 
   const hostId = seen.members[0].id;
   assert.equal((await call(API.golfer(hostId))).status, 401);
   const profile = (await call(API.golfer(hostId), { cookie: player })).payload.golfer;
-  assert.deepEqual(Object.keys(profile).sort(), ["avatar", "bag", "bio", "cover", "id", "location", "name", "roundsPlayed", "skill"]);
+  assert.deepEqual(Object.keys(profile).sort(), ["avatar", "bag", "bio", "blockedByYou", "cover", "id", "location", "name", "roundsPlayed", "skill"]);
   assert.equal(profile.name, "Hosty");
   // Your own email is in your home data (for Settings) but never in another golfer's profile.
   assert.equal((await call(API.home, { cookie: player })).payload.profile.email.toLowerCase(), "playa@example.test");

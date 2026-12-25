@@ -413,3 +413,26 @@ dialog.nav-drawer[open]::backdrop{background:#11271d8c}
 
 /* Settings: language */
 .language-field{max-width:280px}
+
+/* Report and block */
+.safety-actions{display:flex;gap:4px;align-items:center}
+.safety-actions .text-button{padding:6px 8px;font-size:.84rem}
+.thread-actions{margin-left:auto}
+.golfer-actions{justify-content:flex-end;width:100%;justify-self:stretch;margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}
+.golfer-blocked{margin:14px 0 0;padding:10px 12px;border-radius:8px;background:#fbeceb;color:#5c1d18;font-size:.88rem}
+.round-report{justify-self:center;margin-top:4px;font-size:.84rem;color:var(--muted)}
+.report-about{margin:0;font-size:.9rem}
+.choice-list{display:grid;gap:2px;margin:0;padding:0;border:0}
+.choice-list legend{padding:0 0 6px;font-size:.9rem;font-weight:650}
+.choice-list label,.check-row{display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;font-weight:500;cursor:pointer}
+.choice-list label:has(:checked){border-color:var(--green);background:var(--soft)}
+.choice-list input,.check-row input{width:auto;flex:none;margin:0;accent-color:var(--deep)}
+.check-row{border:0;padding:0}
+.block-text{margin:0}
+.blocked-list{display:grid;margin:0;padding:0;list-style:none}
+.blocked-list li{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.blocked-list li:first-child{border-top:0}
+.blocked-list strong{flex:1;min-width:0;overflow-wrap:anywhere}
+.blocked-empty{margin:0;font-size:.9rem}
+.delete-form{max-width:460px}
+.delete-form label{color:var(--ink)}
